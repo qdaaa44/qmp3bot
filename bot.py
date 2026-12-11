@@ -99,6 +99,7 @@ def download_mp3(url: str, folder_name: str, bitrate: str):
         ],
         "socket_timeout": 30,
         "retries": 2,
+        "concurrent_fragment_downloads": 4,
     }
     with yt_dlp.YoutubeDL(options) as ydl:
         info = ydl.extract_info(url, download=True)
@@ -200,6 +201,7 @@ async def analyze_telegram_audio(update: Update, context: ContextTypes.DEFAULT_T
             local_path = str(Path(folder) / (Path(filename).name or "audio.bin"))
             tg_file = await context.bot.get_file(media.file_id)
             await tg_file.download_to_drive(custom_path=local_path)
+            await status.edit_text("Файл получен. Быстро анализирую BPM и тональность… ⚡")
             bpm, key, confidence = await asyncio.to_thread(analyze_audio, local_path)
         await status.edit_text(
             f"🎛️ Анализ Q.mp3 завершён\n\n"
@@ -235,6 +237,7 @@ async def handle_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
             path, title, performer, thumbnail_path = await asyncio.to_thread(
                 download_mp3, url, folder, bitrate
             )
+            await status.edit_text("MP3 готов. Быстро определяю BPM и тональность… ⚡")
             bpm, key, confidence = await asyncio.to_thread(analyze_audio, path)
             await message.reply_text(
                 f"🎛️ Анализ бита\n🥁 BPM: {bpm:.0f}\n🎹 Тональность: {key}\n📊 Надёжность: {confidence}"
