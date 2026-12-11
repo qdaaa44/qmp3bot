@@ -25,6 +25,8 @@ URL_RE = re.compile(r"https?://[^\s]+", re.IGNORECASE)
 KEY_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
 MAJOR_PROFILE = np.array([6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88])
 MINOR_PROFILE = np.array([6.33, 2.68, 3.52, 5.38, 2.60, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17])
+BASE_DIR = Path(__file__).resolve().parent
+COVER_PATH = BASE_DIR / "QMP3_cover.png"
 
 logging.basicConfig(
     format="%(asctime)s %(levelname)s %(name)s: %(message)s",
@@ -33,12 +35,13 @@ logging.basicConfig(
 log = logging.getLogger("qmp3")
 
 
-def is_youtube_url(url: str) -> bool:
-    try:
-        host = (urlparse(url).hostname or "").lower()
-        return host == "youtu.be" or host == "youtube.com" or host.endswith(".youtube.com")
-    except ValueError:
-        return False
+def main_menu_keyboard():
+    return InlineKeyboardMarkup([
+        [InlineKeyboardButton("🎧 Скачать музыку", callback_data="menu:download")],
+        [InlineKeyboardButton("🎛️ Анализировать бит", callback_data="menu:analyze")],
+        [InlineKeyboardButton("⚙️ Качество MP3", callback_data="menu:quality"),
+         InlineKeyboardButton("❓ Помощь", callback_data="menu:help")],
+    ])
 
 
 def quality_keyboard():
@@ -46,7 +49,15 @@ def quality_keyboard():
         InlineKeyboardButton("128 kbps", callback_data="q:128"),
         InlineKeyboardButton("192 kbps", callback_data="q:192"),
         InlineKeyboardButton("320 kbps", callback_data="q:320"),
-    ]])
+    ], [InlineKeyboardButton("↩️ В меню", callback_data="menu:home")]])
+
+
+def is_youtube_url(url: str) -> bool:
+    try:
+        host = (urlparse(url).hostname or "").lower()
+        return host == "youtu.be" or host == "youtube.com" or host.endswith(".youtube.com")
+    except ValueError:
+        return False
 
 
 def prepare_thumbnail(folder: Path, video_id: str):
@@ -61,8 +72,7 @@ def prepare_thumbnail(folder: Path, video_id: str):
     try:
         thumb_path = folder / "telegram_thumb.jpg"
         with Image.open(candidates[0]) as image:
-            image.convert("RGB").thumbnail((320, 320))
-            converted = Image.open(candidates[0]).convert("RGB")
+            converted = image.convert("RGB")
             converted.thumbnail((320, 320))
             converted.save(thumb_path, "JPEG", quality=85, optimize=True)
         if thumb_path.stat().st_size <= 200 * 1024:
@@ -157,21 +167,48 @@ def download_mp3(url: str, folder_name: str, bitrate: str):
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     context.user_data["bitrate"] = DEFAULT_BITRATE
-    await update.effective_message.reply_text(
-        "Привет! Это Q.mp3 🎵\n\n"
-        "Пришли ссылку на YouTube — подготовлю MP3.\n"
-        "Или отправь аудиофайл — определю BPM и тональность бита.\n\n"
-        "Выбери качество:",
-        reply_markup=quality_keyboard(),
+    caption = (
+        "Q.MP3 — ТВОЯ МУЗЫКА. ТВОИ ПРАВИЛА.\n\n"
+        "🎧 Скачивай треки с YouTube в MP3.\n"
+        "🎛️ Отправляй бит — определю BPM и тональность.\n\n"
+        "Выбирай, что будем делать:"
+    )
+    if COVER_PATH.is_file():
+        with COVER_PATH.open("rb") as cover:
+            await update.effective_message.reply_photo(
+                photo=cover, caption=caption, reply_markup=main_menu_keyboard()
+            )
+    else:
+        log.error("Cover image not found: %s", COVER_PATH)
+        await update.effective_message.reply_text(caption, reply_markup=main_menu_keyboard())
+
+
+async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    query = update.callback_query
+    await query.answer()
+    action = query.data.split(":", 1)[1]
+    if action == "download":
+        await query.message.reply_text("🎧 Пришли ссылку на YouTube — я подготовлю MP3.")
+    elif action == "analyze":
+        await query.message.reply_text("🎛️ Отправь аудиофайл (MP3, WAV, M4A, OGG, FLAC или AAC) — определю BPM и тональность.")
+    elif action == "quality":
+        await query.message.reply_text("⚙️ Выбери качество MP3:", reply_markup=quality_keyboard())
+    elif action == "help":
+        await help_command_from_message(query.message)
+    elif action == "home":
+        await query.message.reply_text("Главное меню Q.mp3:", reply_markup=main_menu_keyboard())
+
+
+async def help_command_from_message(message) -> None:
+    await message.reply_text(
+        "YouTube-ссылка — конвертация в MP3.\n"
+        "Аудиофайл (MP3, WAV, M4A, OGG, FLAC) — анализ BPM и тональности.\n"
+        "Качество MP3 можно изменить в меню или командой /quality."
     )
 
 
 async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    await update.effective_message.reply_text(
-        "YouTube-ссылка — конвертация в MP3.\n"
-        "Аудиофайл (MP3, WAV, M4A, OGG, FLAC) — анализ BPM и тональности.\n"
-        "Качество MP3: /quality"
-    )
+    await help_command_from_message(update.effective_message)
 
 
 async def quality_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -183,7 +220,10 @@ async def set_quality(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
     await query.answer()
     bitrate = query.data.split(":", 1)[1]
     context.user_data["bitrate"] = bitrate
-    await query.edit_message_text(f"Качество установлено: {bitrate} kbps. Отправь ссылку на YouTube 🎧")
+    await query.edit_message_text(
+        f"Качество установлено: {bitrate} kbps.",
+        reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("↩️ В меню", callback_data="menu:home")]])
+    )
 
 
 async def analyze_telegram_audio(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -275,6 +315,7 @@ def main() -> None:
     app.add_handler(CommandHandler("help", help_command))
     app.add_handler(CommandHandler("quality", quality_command))
     app.add_handler(CallbackQueryHandler(set_quality, pattern=r"^q:(128|192|320)$"))
+    app.add_handler(CallbackQueryHandler(menu_callback, pattern=r"^menu:(download|analyze|quality|help|home)$"))
     app.add_handler(MessageHandler(filters.AUDIO | filters.VOICE | filters.Document.ALL, analyze_telegram_audio))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_text))
     log.info("Q.mp3 bot started")
