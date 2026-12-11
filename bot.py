@@ -10,6 +10,7 @@ from urllib.parse import urlparse
 import yt_dlp
 from PIL import Image
 from music_analyzer import analyze_audio
+from mix_enhancer import enhance_loud
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.constants import ChatAction
 from telegram.ext import (
@@ -118,6 +119,7 @@ def main_menu_keyboard():
     return InlineKeyboardMarkup([
         [InlineKeyboardButton("🎧 Скачать музыку", callback_data="menu:download")],
         [InlineKeyboardButton("🎛️ Анализировать бит", callback_data="menu:analyze")],
+        [InlineKeyboardButton("🔥 Улучшить демку (LOUD)", callback_data="menu:loud")],
         [InlineKeyboardButton("⚙️ Качество MP3", callback_data="menu:quality"),
          InlineKeyboardButton("❓ Помощь", callback_data="menu:help")],
     ])
@@ -228,6 +230,15 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
         await query.message.reply_text("🎧 Пришли ссылку на YouTube — я подготовлю MP3.")
     elif action == "analyze":
         await query.message.reply_text("🎛️ Отправь аудиофайл (MP3, WAV, M4A, OGG, FLAC или AAC) — определю BPM и тональность.")
+    elif action == "loud":
+        context.user_data["awaiting_loud_mix"] = True
+        await query.message.reply_text(
+            "🔥 LOUD MIX ENHANCER\n\n"
+            "Отправь демку аудиофайлом (MP3, WAV, M4A, OGG, FLAC или AAC).\n"
+            "Я сделаю звучание плотнее и громче, проконтролирую пики и верну отдельный MP3.\n"
+            "Исходник останется без изменений.\n\n"
+            "Отмена: /cancel"
+        )
     elif action == "quality":
         await query.message.reply_text("⚙️ Выбери качество MP3:", reply_markup=quality_keyboard())
     elif action == "help":
@@ -240,6 +251,8 @@ async def help_command_from_message(message) -> None:
     await message.reply_text(
         "YouTube-ссылка — конвертация в MP3.\n"
         "Аудиофайл (MP3, WAV, M4A, OGG, FLAC) — анализ BPM и тональности.\n"
+        "LOUD MIX: нажми кнопку в меню или отправь /loud, затем пришли демку.\n"
+        "Команда /cancel отменяет ожидание файла.\n"
         "Качество MP3 можно изменить в меню или командой /quality."
     )
 
@@ -250,6 +263,68 @@ async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
 
 async def quality_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     await update.effective_message.reply_text("Выбери качество MP3:", reply_markup=quality_keyboard())
+
+
+async def loud_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    context.user_data["awaiting_loud_mix"] = True
+    await update.effective_message.reply_text(
+        "🔥 Пришли демку аудиофайлом — подготовлю LOUD-версию.\n"
+        "Исходник не изменяется. Для отмены: /cancel"
+    )
+
+async def cancel_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    context.user_data.pop("awaiting_loud_mix", None)
+    await update.effective_message.reply_text("Окей, обработку отменил.")
+
+
+async def process_loud_mix(message, context: ContextTypes.DEFAULT_TYPE, media) -> None:
+    filename = getattr(media, "file_name", None) or "demo_audio"
+    suffix = Path(filename).suffix.lower()
+    if message.document and suffix not in {".mp3", ".wav", ".m4a", ".ogg", ".flac", ".aac"}:
+        await message.reply_text("Это не похоже на аудио. Пришли MP3, WAV, M4A, OGG, FLAC или AAC.")
+        return
+    if media.file_size and media.file_size > 20 * 1024 * 1024:
+        await message.reply_text("Демка слишком большая. Максимум для обработки — 20 МБ.")
+        return
+
+    context.user_data["awaiting_loud_mix"] = False
+    status = await message.reply_text("🔥 Получил демку. Измеряю громкость и готовлю LOUD-микс…")
+    await context.bot.send_chat_action(message.chat_id, ChatAction.UPLOAD_DOCUMENT)
+    try:
+        with tempfile.TemporaryDirectory(prefix="qmp3_loud_") as folder:
+            input_path = Path(folder) / (Path(filename).name or "demo_audio")
+            output_path = Path(folder) / "Q.mp3_LOUD.mp3"
+            tg_file = await context.bot.get_file(media.file_id)
+            await tg_file.download_to_drive(custom_path=str(input_path))
+            await status.edit_text("🎚️ Применяю компрессию, контролирую пики и выравниваю громкость…")
+            report = await asyncio.to_thread(enhance_loud, str(input_path), str(output_path))
+            await status.edit_text("✅ LOUD-версия готова. Отправляю файл…")
+            report_text = (
+                "🔥 Q.mp3 — LOUD MIX ГОТОВ\n\n"
+                f"📈 Целевая громкость: {report['target_lufs']:.0f} LUFS\n"
+                f"🛡 True Peak: не выше {report['target_true_peak']:.1f} dBTP\n"
+                f"📦 Размер: {report['output_size_mb']:.1f} МБ\n\n"
+                "Обработка: мягкая компрессия + контроль пиков + двухпроходная нормализация.\n"
+                "Это улучшенная демо-версия, а не замена полноценному сведению и мастерингу."
+            )
+            with output_path.open("rb") as audio:
+                await message.reply_audio(
+                    audio=audio,
+                    title="Q.mp3 LOUD MIX",
+                    performer="Q.mp3",
+                    filename="Q.mp3_LOUD.mp3",
+                    caption=report_text,
+                    read_timeout=180,
+                    write_timeout=180,
+                    connect_timeout=30,
+                )
+        await status.delete()
+    except Exception as exc:
+        log.exception("LOUD mix enhancement failed")
+        await status.edit_text(
+            "Не получилось улучшить эту демку. Проверь, что файл открывается и содержит аудио.\n"
+            f"Причина: {str(exc)[:250]}"
+        )
 
 
 async def set_quality(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -267,6 +342,10 @@ async def analyze_telegram_audio(update: Update, context: ContextTypes.DEFAULT_T
     message = update.effective_message
     media = message.audio or message.voice or message.document
     if not media:
+        return
+
+    if context.user_data.get("awaiting_loud_mix"):
+        await process_loud_mix(message, context, media)
         return
 
     filename = getattr(media, "file_name", None) or "beat_audio"
@@ -353,9 +432,11 @@ def main() -> None:
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("help", help_command))
     app.add_handler(CommandHandler("quality", quality_command))
+    app.add_handler(CommandHandler("loud", loud_command))
+    app.add_handler(CommandHandler("cancel", cancel_command))
     app.add_handler(CommandHandler("resetai", reset_ai_chat))
     app.add_handler(CallbackQueryHandler(set_quality, pattern=r"^q:(128|192|320)$"))
-    app.add_handler(CallbackQueryHandler(menu_callback, pattern=r"^menu:(download|analyze|quality|help|home)$"))
+    app.add_handler(CallbackQueryHandler(menu_callback, pattern=r"^menu:(download|analyze|loud|quality|help|home)$"))
     app.add_handler(MessageHandler(filters.AUDIO | filters.VOICE | filters.Document.ALL, analyze_telegram_audio))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_text))
     log.info("Q.mp3 bot started")
