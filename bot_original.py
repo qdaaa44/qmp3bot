@@ -1,0 +1,449 @@
+import asyncio
+import logging
+import os
+import re
+import subprocess
+import tempfile
+from pathlib import Path
+from urllib.parse import urlparse
+
+import yt_dlp
+from PIL import Image
+from music_analyzer import analyze_audio
+from mix_enhancer import enhance_loud
+from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
+from telegram.constants import ChatAction
+from telegram.ext import (
+    Application, CallbackQueryHandler, CommandHandler, ContextTypes,
+    MessageHandler, filters,
+)
+
+BOT_TOKEN = os.getenv("BOT_TOKEN")
+MAX_FILE_MB = 45
+DEFAULT_BITRATE = "320"
+URL_RE = re.compile(r"https?://[^\s]+", re.IGNORECASE)
+BASE_DIR = Path(__file__).resolve().parent
+COVER_PATH = BASE_DIR / "QMP3_cover.png"
+
+logging.basicConfig(
+    format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+    level=logging.INFO,
+)
+log = logging.getLogger("qmp3")
+
+
+
+# --- Q.mp3 AI chat (optional; enabled when GEMINI_API_KEY is set) ---
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
+AI_SYSTEM_PROMPT = """Ты — встроенный ИИ-собеседник Telegram-бота Q.mp3.
+Общайся на русском, дружелюбно и естественно, как музыкальный напарник.
+Стиль: живой, уверенный, с лёгким музыкальным сленгом и уместным матом,
+но без грубости и оскорблений. Не называй пользователя по имени без просьбы.
+Помогай с битмейкингом, BPM, тональностью, гармонией, сведением, музыкой
+и обычными вопросами. Отвечай понятно и не слишком длинно.
+Не выдумывай результаты анализа файлов: если нужен анализ аудио, попроси
+отправить файл — это сделает отдельная функция Q.mp3.
+Ты не можешь сам скачивать музыку или менять настройки бота.
+"""
+
+async def ai_chat(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    message = update.effective_message
+    text = (message.text or "").strip()
+    if not text:
+        return
+
+    if not GEMINI_API_KEY:
+        await message.reply_text(
+            "🤖 ИИ пока не подключён. Добавь GEMINI_API_KEY в Railway → Variables."
+        )
+        return
+
+    try:
+        from google import genai
+        from google.genai import types
+
+        # Keep a short per-user conversation history in Telegram's user_data.
+        history = context.user_data.setdefault("ai_history", [])
+        contents = []
+        for item in history[-12:]:
+            contents.append(types.Content(
+                role=item["role"],
+                parts=[types.Part.from_text(text=item["text"])]
+            ))
+        contents.append(types.Content(
+            role="user",
+            parts=[types.Part.from_text(text=text)]
+        ))
+
+        client = genai.Client(api_key=GEMINI_API_KEY)
+        try:
+            response = await client.aio.models.generate_content(
+                model=GEMINI_MODEL,
+                contents=contents,
+                config=types.GenerateContentConfig(
+                    system_instruction=AI_SYSTEM_PROMPT,
+                    max_output_tokens=500,
+                ),
+            )
+        finally:
+            await client.aio.aclose()
+
+        answer = (response.text or "").strip()
+        if not answer:
+            answer = "Что-то не получилось сформулировать ответ. Спроси ещё раз."
+        # Telegram messages have a 4096-character limit.
+        answer = answer[:4000]
+
+        history.extend([
+            {"role": "user", "text": text[:2000]},
+            {"role": "model", "text": answer},
+        ])
+        context.user_data["ai_history"] = history[-12:]
+        await message.reply_text(answer)
+    except Exception:
+        log.exception("Gemini chat failed")
+        await message.reply_text(
+            "🤖 Сейчас ИИ не смог ответить. Возможно, временно закончился бесплатный лимит "
+            "или сервис недоступен. Попробуй чуть позже."
+        )
+
+
+async def reset_ai_chat(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    context.user_data.pop("ai_history", None)
+    await update.effective_message.reply_text("🧠 Контекст нашего разговора очищен.")
+# --- end AI chat ---
+
+
+def main_menu_keyboard():
+    return InlineKeyboardMarkup([
+        [InlineKeyboardButton("🎧 Скачать музыку", callback_data="menu:download")],
+        [InlineKeyboardButton("🎛️ Анализировать бит", callback_data="menu:analyze")],
+        [InlineKeyboardButton("🔥 Улучшить демку (LOUD)", callback_data="menu:loud")],
+        [InlineKeyboardButton("⚙️ Качество MP3", callback_data="menu:quality"),
+         InlineKeyboardButton("❓ Помощь", callback_data="menu:help")],
+    ])
+
+
+def quality_keyboard():
+    return InlineKeyboardMarkup([[
+        InlineKeyboardButton("128 kbps", callback_data="q:128"),
+        InlineKeyboardButton("192 kbps", callback_data="q:192"),
+        InlineKeyboardButton("320 kbps", callback_data="q:320"),
+    ], [InlineKeyboardButton("↩️ В меню", callback_data="menu:home")]])
+
+
+def is_youtube_url(url: str) -> bool:
+    try:
+        host = (urlparse(url).hostname or "").lower()
+        return host == "youtu.be" or host == "youtube.com" or host.endswith(".youtube.com")
+    except ValueError:
+        return False
+
+
+def prepare_thumbnail(folder: Path, video_id: str):
+    candidates = [
+        p for p in folder.iterdir()
+        if p.is_file() and p.stem == video_id and p.suffix.lower() in {
+            ".jpg", ".jpeg", ".png", ".webp"
+        }
+    ]
+    if not candidates:
+        return None
+    try:
+        thumb_path = folder / "telegram_thumb.jpg"
+        with Image.open(candidates[0]) as image:
+            converted = image.convert("RGB")
+            converted.thumbnail((320, 320))
+            converted.save(thumb_path, "JPEG", quality=85, optimize=True)
+        if thumb_path.stat().st_size <= 200 * 1024:
+            return thumb_path
+    except Exception:
+        log.exception("Could not prepare thumbnail")
+    return None
+
+
+def download_mp3(url: str, folder_name: str, bitrate: str):
+    folder = Path(folder_name)
+    output = str(folder / "%(id)s.%(ext)s")
+    options = {
+        "format": "bestaudio/best",
+        "outtmpl": output,
+        "noplaylist": True,
+        "quiet": True,
+        "no_warnings": True,
+        "restrictfilenames": True,
+        "max_filesize": MAX_FILE_MB * 1024 * 1024,
+        "writethumbnail": True,
+        "js_runtimes": {"deno": {}},
+        "remote_components": {"ejs:github"},
+        "postprocessors": [
+            {"key": "FFmpegExtractAudio", "preferredcodec": "mp3", "preferredquality": bitrate},
+            {"key": "FFmpegMetadata"},
+            {"key": "EmbedThumbnail"},
+        ],
+        "socket_timeout": 30,
+        "retries": 2,
+        "concurrent_fragment_downloads": 4,
+    }
+    with yt_dlp.YoutubeDL(options) as ydl:
+        info = ydl.extract_info(url, download=True)
+
+    video_id = str(info.get("id", "audio"))
+    mp3_path = folder / f"{video_id}.mp3"
+    if not mp3_path.exists():
+        matches = list(folder.glob("*.mp3"))
+        if not matches:
+            raise RuntimeError("MP3-файл не был создан.")
+        mp3_path = matches[0]
+    if mp3_path.stat().st_size > MAX_FILE_MB * 1024 * 1024:
+        raise RuntimeError(f"Файл больше лимита {MAX_FILE_MB} МБ.")
+
+    thumbnail = prepare_thumbnail(folder, video_id)
+    title = (info.get("title") or "Q.mp3")[:64]
+    performer = (info.get("artist") or info.get("channel") or info.get("uploader") or "YouTube")[:64]
+    return str(mp3_path), title, performer, str(thumbnail) if thumbnail else None
+
+
+async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    context.user_data["bitrate"] = DEFAULT_BITRATE
+    caption = (
+        "🎧 Скачивай треки с YouTube в MP3.\n"
+        "🎛️ Отправляй бит — определю BPM и тональность.\n\n"
+        "Выбирай, что будем делать:"
+    )
+    if COVER_PATH.is_file():
+        with COVER_PATH.open("rb") as cover:
+            await update.effective_message.reply_photo(
+                photo=cover, caption=caption, reply_markup=main_menu_keyboard()
+            )
+    else:
+        log.error("Cover image not found: %s", COVER_PATH)
+        await update.effective_message.reply_text(caption, reply_markup=main_menu_keyboard())
+
+
+async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    query = update.callback_query
+    await query.answer()
+    action = query.data.split(":", 1)[1]
+    if action == "download":
+        await query.message.reply_text("🎧 Пришли ссылку на YouTube — я подготовлю MP3.")
+    elif action == "analyze":
+        await query.message.reply_text("🎛️ Отправь аудиофайл (MP3, WAV, M4A, OGG, FLAC или AAC) — определю BPM и тональность.")
+    elif action == "loud":
+        context.user_data["awaiting_loud_mix"] = True
+        await query.message.reply_text(
+            "🔥 LOUD MIX ENHANCER\n\n"
+            "Отправь демку аудиофайлом (MP3, WAV, M4A, OGG, FLAC или AAC).\n"
+            "Я измерю громкость и пики, затем аккуратно подниму или опущу общий уровень без слепой компрессии.\n"
+            "Исходник останется без изменений.\n\n"
+            "Отмена: /cancel"
+        )
+    elif action == "quality":
+        await query.message.reply_text("⚙️ Выбери качество MP3:", reply_markup=quality_keyboard())
+    elif action == "help":
+        await help_command_from_message(query.message)
+    elif action == "home":
+        await query.message.reply_text("Главное меню Q.mp3:", reply_markup=main_menu_keyboard())
+
+
+async def help_command_from_message(message) -> None:
+    await message.reply_text(
+        "YouTube-ссылка — конвертация в MP3.\n"
+        "Аудиофайл (MP3, WAV, M4A, OGG, FLAC) — анализ BPM и тональности.\n"
+        "LOUD MIX: нажми кнопку в меню или отправь /loud, затем пришли демку.\n"
+        "Команда /cancel отменяет ожидание файла.\n"
+        "Качество MP3 можно изменить в меню или командой /quality."
+    )
+
+
+async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    await help_command_from_message(update.effective_message)
+
+
+async def quality_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    await update.effective_message.reply_text("Выбери качество MP3:", reply_markup=quality_keyboard())
+
+
+async def loud_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    context.user_data["awaiting_loud_mix"] = True
+    await update.effective_message.reply_text(
+        "🔥 Пришли демку аудиофайлом — измерю LUFS/True Peak и аккуратно подготовлю LOUD-версию.\n"
+        "Исходник не изменяется. Для отмены: /cancel"
+    )
+
+async def cancel_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    context.user_data.pop("awaiting_loud_mix", None)
+    await update.effective_message.reply_text("Окей, обработку отменил.")
+
+
+async def process_loud_mix(message, context: ContextTypes.DEFAULT_TYPE, media) -> None:
+    filename = getattr(media, "file_name", None) or "demo_audio"
+    suffix = Path(filename).suffix.lower()
+    if message.document and suffix not in {".mp3", ".wav", ".m4a", ".ogg", ".flac", ".aac"}:
+        await message.reply_text("Это не похоже на аудио. Пришли MP3, WAV, M4A, OGG, FLAC или AAC.")
+        return
+    if media.file_size and media.file_size > 20 * 1024 * 1024:
+        await message.reply_text("Демка слишком большая. Максимум для обработки — 20 МБ.")
+        return
+
+    context.user_data["awaiting_loud_mix"] = False
+    status = await message.reply_text("🔥 Получил демку. Измеряю громкость и готовлю LOUD-микс…")
+    await context.bot.send_chat_action(message.chat_id, ChatAction.UPLOAD_DOCUMENT)
+    try:
+        with tempfile.TemporaryDirectory(prefix="qmp3_loud_") as folder:
+            input_path = Path(folder) / (Path(filename).name or "demo_audio")
+            output_path = Path(folder) / "Q.mp3_LOUD.mp3"
+            tg_file = await context.bot.get_file(media.file_id)
+            await tg_file.download_to_drive(custom_path=str(input_path))
+            await status.edit_text("🎚️ Измеряю LUFS и True Peak. Подбираю безопасную громкость без лишней компрессии…")
+            report = await asyncio.to_thread(enhance_loud, str(input_path), str(output_path))
+            await status.edit_text("✅ LOUD-версия готова. Отправляю файл…")
+            report_text = (
+                "🔥 Q.mp3 — LOUD MIX ГОТОВ\n\n"
+                f"📊 До: {report['input_lufs']:.1f} LUFS / {report['input_true_peak']:.1f} dBTP\n"
+                f"📈 После: {report['output_lufs']:.1f} LUFS / {report['output_true_peak']:.1f} dBTP\n"
+                f"🎚 Изменение громкости: {report['applied_gain_db']:+.1f} dB\n"
+                f"🎯 Ориентир: около {report['target_lufs']:.0f} LUFS, потолок {report['target_true_peak']:.1f} dBTP\n"
+                f"📦 Размер: {report['output_size_mb']:.1f} МБ\n\n"
+                f"{report['note']}. Баланс и динамика исходного микса сохранены: бот не давит звук компрессором вслепую.\n"
+                "Это безопасная подготовка демки, а не полноценное сведение отдельных дорожек."
+            )
+            with output_path.open("rb") as audio:
+                await message.reply_audio(
+                    audio=audio,
+                    title="Q.mp3 LOUD MIX",
+                    performer="Q.mp3",
+                    filename="Q.mp3_LOUD.mp3",
+                    caption=report_text,
+                    read_timeout=180,
+                    write_timeout=180,
+                    connect_timeout=30,
+                )
+        await status.delete()
+    except Exception as exc:
+        log.exception("LOUD mix enhancement failed")
+        await status.edit_text(
+            "Не получилось улучшить эту демку. Проверь, что файл открывается и содержит аудио.\n"
+            f"Причина: {str(exc)[:250]}"
+        )
+
+
+async def set_quality(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    query = update.callback_query
+    await query.answer()
+    bitrate = query.data.split(":", 1)[1]
+    context.user_data["bitrate"] = bitrate
+    await query.edit_message_text(
+        f"Качество установлено: {bitrate} kbps.",
+        reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("↩️ В меню", callback_data="menu:home")]])
+    )
+
+
+async def analyze_telegram_audio(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    message = update.effective_message
+    media = message.audio or message.voice or message.document
+    if not media:
+        return
+
+    if context.user_data.get("awaiting_loud_mix"):
+        await process_loud_mix(message, context, media)
+        return
+
+    filename = getattr(media, "file_name", None) or "beat_audio"
+    suffix = Path(filename).suffix.lower()
+    if message.document and suffix not in {".mp3", ".wav", ".m4a", ".ogg", ".flac", ".aac"}:
+        await message.reply_text("Пришли аудиофайл MP3, WAV, M4A, OGG, FLAC или AAC.")
+        return
+    if media.file_size and media.file_size > 20 * 1024 * 1024:
+        await message.reply_text("Файл слишком большой. Максимум для анализа — 20 МБ.")
+        return
+
+    status = await message.reply_text("Анализирую бит: определяю BPM и тональность… 🎛️")
+    try:
+        with tempfile.TemporaryDirectory(prefix="qmp3_analysis_") as folder:
+            local_path = str(Path(folder) / (Path(filename).name or "audio.bin"))
+            tg_file = await context.bot.get_file(media.file_id)
+            await tg_file.download_to_drive(custom_path=local_path)
+            await status.edit_text("Файл получен. Быстро анализирую BPM и тональность… ⚡")
+            bpm, key, confidence = await asyncio.to_thread(analyze_audio, local_path)
+        await status.edit_text(
+            f"🎛️ Анализ Q.mp3 завершён\n\n"
+            f"🥁 BPM: {bpm:.0f}\n"
+            f"🎹 Тональность: {key}\n"
+            f"📊 Оценка: {confidence}\n\n"
+            "Тональность оценивается несколькими методами. Если уверенность низкая, в бите может не хватать однозначной гармонии."
+        )
+    except Exception:
+        log.exception("Audio analysis failed")
+        await status.edit_text(
+            "Не получилось проанализировать файл. Попробуй WAV или MP3 подлиннее и без сильных шумов."
+        )
+
+
+async def handle_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    message = update.effective_message
+    match = URL_RE.search(message.text or "")
+    if not match:
+        await ai_chat(update, context)
+        return
+    url = match.group(0).rstrip(").,!?]")
+    if not is_youtube_url(url):
+        await message.reply_text("Пока поддерживаются ссылки только на YouTube.")
+        return
+
+    bitrate = context.user_data.get("bitrate", DEFAULT_BITRATE)
+    status = await message.reply_text(f"Получил ссылку. Готовлю MP3 ({bitrate} kbps)… 🎧")
+    await context.bot.send_chat_action(message.chat_id, ChatAction.UPLOAD_DOCUMENT)
+
+    try:
+        with tempfile.TemporaryDirectory(prefix="qmp3_") as folder:
+            path, title, performer, thumbnail_path = await asyncio.to_thread(
+                download_mp3, url, folder, bitrate
+            )
+            await status.edit_text("MP3 готов. Быстро определяю BPM и тональность… ⚡")
+            bpm, key, confidence = await asyncio.to_thread(analyze_audio, path)
+            await message.reply_text(
+                f"🎛️ Анализ бита\n🥁 BPM: {bpm:.0f}\n🎹 Тональность: {key}\n📊 Надёжность: {confidence}"
+            )
+            with open(path, "rb") as audio:
+                if thumbnail_path:
+                    with open(thumbnail_path, "rb") as thumbnail:
+                        await message.reply_audio(
+                            audio=audio, title=title, performer=performer,
+                            thumbnail=thumbnail, filename="Q.mp3",
+                            read_timeout=120, write_timeout=120, connect_timeout=30,
+                        )
+                else:
+                    await message.reply_audio(
+                        audio=audio, title=title, performer=performer, filename="Q.mp3",
+                        read_timeout=120, write_timeout=120, connect_timeout=30,
+                    )
+        await status.delete()
+    except Exception:
+        log.exception("Conversion or analysis failed")
+        await status.edit_text(
+            "Не удалось обработать ссылку. Попробуй другое видео или отправь аудиофайл напрямую."
+        )
+
+
+def main() -> None:
+    if not BOT_TOKEN:
+        raise RuntimeError("Не задан BOT_TOKEN. Добавь его в переменные окружения хостинга.")
+    app = Application.builder().token(BOT_TOKEN).build()
+    app.add_handler(CommandHandler("start", start))
+    app.add_handler(CommandHandler("help", help_command))
+    app.add_handler(CommandHandler("quality", quality_command))
+    app.add_handler(CommandHandler("loud", loud_command))
+    app.add_handler(CommandHandler("cancel", cancel_command))
+    app.add_handler(CommandHandler("resetai", reset_ai_chat))
+    app.add_handler(CallbackQueryHandler(set_quality, pattern=r"^q:(128|192|320)$"))
+    app.add_handler(CallbackQueryHandler(menu_callback, pattern=r"^menu:(download|analyze|loud|quality|help|home)$"))
+    app.add_handler(MessageHandler(filters.AUDIO | filters.VOICE | filters.Document.ALL, analyze_telegram_audio))
+    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_text))
+    log.info("Q.mp3 bot started")
+    app.run_polling(allowed_updates=Update.ALL_TYPES)
+
+
+if __name__ == "__main__":
+    main()

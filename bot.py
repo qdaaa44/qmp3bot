@@ -11,6 +11,10 @@ import yt_dlp
 from PIL import Image
 from music_analyzer import analyze_audio
 from mix_enhancer import enhance_loud
+from kuda_pet import (
+    default_pet_state, apply_time_passed, do_action,
+    ask_kuda, get_image_path, update_mood
+)
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.constants import ChatAction
 from telegram.ext import (
@@ -427,6 +431,98 @@ async def handle_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
         )
 
 
+# ==================== КЬЮДА — ИИ-питомец ====================
+async def pet_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """/pet — показать текущего Кьюду и статы"""
+    state = context.user_data.setdefault("kuda", default_pet_state())
+    state = apply_time_passed(state)
+    state["mood"] = update_mood(state)
+    context.user_data["kuda"] = state
+
+    img = get_image_path(state["mood"])
+    caption = (
+        f"🐾 Кьюда\n"
+        f"Голод: {state['hunger']:.0f}\n"
+        f"Счастье: {state['happiness']:.0f}\n"
+        f"Энергия: {state['energy']:.0f}"
+    )
+    if img and img.exists():
+        with img.open("rb") as photo:
+            await update.effective_message.reply_photo(photo=photo, caption=caption)
+    else:
+        await update.effective_message.reply_text(caption)
+
+
+async def pet_action_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """/feed /play /petme /smoke /sleep"""
+    cmd = (update.effective_message.text or "").split()[0].lstrip("/").lower()
+    action_map = {
+        "feed": "feed",
+        "play": "play",
+        "petme": "pet",
+        "smoke": "smoke",
+        "sleep": "sleep",
+    }
+    action = action_map.get(cmd)
+    if not action:
+        return
+
+    state = context.user_data.setdefault("kuda", default_pet_state())
+    state = apply_time_passed(state)
+    state = do_action(state, action)
+    context.user_data["kuda"] = state
+
+    history = state.setdefault("history", [])
+    prompt_map = {
+        "feed": "Тебя покормили. Реакция.",
+        "play": "С тобой поиграли. Реакция.",
+        "pet": "Тебя погладили. Ты не очень любишь, но терпишь.",
+        "smoke": "Тебе дали покурить. Ты доволен.",
+        "sleep": "Тебя укладывают спать.",
+    }
+    prompt = prompt_map[action]
+
+    reply = await ask_kuda(prompt, state, history)
+    history.extend([
+        {"role": "user", "text": prompt},
+        {"role": "model", "text": reply},
+    ])
+    state["history"] = history[-10:]
+
+    img = get_image_path(state["mood"])
+    if img and img.exists():
+        with img.open("rb") as photo:
+            await update.effective_message.reply_photo(photo=photo, caption=reply)
+    else:
+        await update.effective_message.reply_text(reply)
+
+
+async def pet_chat(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """/kuda текст — поговорить с Кьюдой"""
+    text = update.effective_message.text or ""
+    user_msg = text[5:].strip() if text.lower().startswith("/kuda") else ""
+    if not user_msg:
+        user_msg = "Привет"
+    state = context.user_data.setdefault("kuda", default_pet_state())
+    state = apply_time_passed(state)
+    history = state.setdefault("history", [])
+    reply = await ask_kuda(f"Пользователь сказал: «{user_msg}». Ответь как Кьюда.", state, history)
+    history.extend([
+        {"role": "user", "text": user_msg},
+        {"role": "model", "text": reply},
+    ])
+    state["history"] = history[-10:]
+    context.user_data["kuda"] = state
+
+    img = get_image_path(state.get("mood", "idle"))
+    if img and img.exists():
+        with img.open("rb") as photo:
+            await update.effective_message.reply_photo(photo=photo, caption=reply)
+    else:
+        await update.effective_message.reply_text(reply)
+# ==================== конец Кьюды ====================
+
+
 def main() -> None:
     if not BOT_TOKEN:
         raise RuntimeError("Не задан BOT_TOKEN. Добавь его в переменные окружения хостинга.")
@@ -437,6 +533,11 @@ def main() -> None:
     app.add_handler(CommandHandler("loud", loud_command))
     app.add_handler(CommandHandler("cancel", cancel_command))
     app.add_handler(CommandHandler("resetai", reset_ai_chat))
+    # Кьюда
+    app.add_handler(CommandHandler("pet", pet_command))
+    app.add_handler(CommandHandler(["feed", "play", "petme", "smoke", "sleep"], pet_action_command))
+    app.add_handler(CommandHandler("kuda", pet_chat))
+    # конец Кьюды
     app.add_handler(CallbackQueryHandler(set_quality, pattern=r"^q:(128|192|320)$"))
     app.add_handler(CallbackQueryHandler(menu_callback, pattern=r"^menu:(download|analyze|loud|quality|help|home)$"))
     app.add_handler(MessageHandler(filters.AUDIO | filters.VOICE | filters.Document.ALL, analyze_telegram_audio))
