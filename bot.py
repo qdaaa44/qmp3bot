@@ -267,7 +267,6 @@ def download_mp3(url: str, folder_name: str, bitrate: str):
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     context.user_data["bitrate"] = DEFAULT_BITRATE
     caption = (
-        "Q.MP3 — ТВОЯ МУЗЫКА. ТВОИ ПРАВИЛА.\n\n"
         "🎧 Скачивай треки с YouTube в MP3.\n"
         "🎛️ Отправляй бит — определю BPM и тональность.\n\n"
         "Выбирай, что будем делать:"
