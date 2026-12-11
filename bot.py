@@ -31,6 +31,89 @@ logging.basicConfig(
 log = logging.getLogger("qmp3")
 
 
+
+# --- Q.mp3 AI chat (optional; enabled when GEMINI_API_KEY is set) ---
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
+AI_SYSTEM_PROMPT = """Ты — встроенный ИИ-собеседник Telegram-бота Q.mp3.
+Общайся на русском, дружелюбно и естественно, как музыкальный напарник.
+Стиль: живой, уверенный, с лёгким музыкальным сленгом и уместным матом,
+но без грубости и оскорблений. Не называй пользователя по имени без просьбы.
+Помогай с битмейкингом, BPM, тональностью, гармонией, сведением, музыкой
+и обычными вопросами. Отвечай понятно и не слишком длинно.
+Не выдумывай результаты анализа файлов: если нужен анализ аудио, попроси
+отправить файл — это сделает отдельная функция Q.mp3.
+Ты не можешь сам скачивать музыку или менять настройки бота.
+"""
+
+async def ai_chat(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    message = update.effective_message
+    text = (message.text or "").strip()
+    if not text:
+        return
+
+    if not GEMINI_API_KEY:
+        await message.reply_text(
+            "🤖 ИИ пока не подключён. Добавь GEMINI_API_KEY в Railway → Variables."
+        )
+        return
+
+    try:
+        from google import genai
+        from google.genai import types
+
+        # Keep a short per-user conversation history in Telegram's user_data.
+        history = context.user_data.setdefault("ai_history", [])
+        contents = []
+        for item in history[-12:]:
+            contents.append(types.Content(
+                role=item["role"],
+                parts=[types.Part.from_text(text=item["text"])]
+            ))
+        contents.append(types.Content(
+            role="user",
+            parts=[types.Part.from_text(text=text)]
+        ))
+
+        client = genai.Client(api_key=GEMINI_API_KEY)
+        try:
+            response = await client.aio.models.generate_content(
+                model=GEMINI_MODEL,
+                contents=contents,
+                config=types.GenerateContentConfig(
+                    system_instruction=AI_SYSTEM_PROMPT,
+                    max_output_tokens=500,
+                ),
+            )
+        finally:
+            await client.aio.aclose()
+
+        answer = (response.text or "").strip()
+        if not answer:
+            answer = "Что-то не получилось сформулировать ответ. Спроси ещё раз."
+        # Telegram messages have a 4096-character limit.
+        answer = answer[:4000]
+
+        history.extend([
+            {"role": "user", "text": text[:2000]},
+            {"role": "model", "text": answer},
+        ])
+        context.user_data["ai_history"] = history[-12:]
+        await message.reply_text(answer)
+    except Exception:
+        log.exception("Gemini chat failed")
+        await message.reply_text(
+            "🤖 Сейчас ИИ не смог ответить. Возможно, временно закончился бесплатный лимит "
+            "или сервис недоступен. Попробуй чуть позже."
+        )
+
+
+async def reset_ai_chat(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    context.user_data.pop("ai_history", None)
+    await update.effective_message.reply_text("🧠 Контекст нашего разговора очищен.")
+# --- end AI chat ---
+
+
 def main_menu_keyboard():
     return InlineKeyboardMarkup([
         [InlineKeyboardButton("🎧 Скачать музыку", callback_data="menu:download")],
@@ -221,7 +304,7 @@ async def handle_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
     message = update.effective_message
     match = URL_RE.search(message.text or "")
     if not match:
-        await message.reply_text("Пришли ссылку на YouTube или аудиофайл для анализа.")
+        await ai_chat(update, context)
         return
     url = match.group(0).rstrip(").,!?]")
     if not is_youtube_url(url):
@@ -270,6 +353,7 @@ def main() -> None:
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("help", help_command))
     app.add_handler(CommandHandler("quality", quality_command))
+    app.add_handler(CommandHandler("resetai", reset_ai_chat))
     app.add_handler(CallbackQueryHandler(set_quality, pattern=r"^q:(128|192|320)$"))
     app.add_handler(CallbackQueryHandler(menu_callback, pattern=r"^menu:(download|analyze|quality|help|home)$"))
     app.add_handler(MessageHandler(filters.AUDIO | filters.VOICE | filters.Document.ALL, analyze_telegram_audio))
