@@ -1,2 +1,6 @@
 python-telegram-bot==21.10
 yt-dlp[default]
+Pillow
+librosa>=0.10.2
+numpy>=1.26
+soundfile
