@@ -1,12 +1,20 @@
-"""LOUD demo enhancer for Q.mp3. Uses FFmpeg only; no paid AI/API required."""
+"""Conservative adaptive loudness preparation for Q.mp3.
+
+Measures the complete stereo file, applies gain only as far as both the
+Apple Music Sound Check reference and true-peak headroom allow, and avoids
+blind compression/EQ that can damage an already mixed demo.
+"""
 from __future__ import annotations
 
 import json
+import math
 import re
 import subprocess
 from pathlib import Path
 
 MAX_OUTPUT_MB = 45
+TARGET_LUFS = -16.0       # commonly reported Apple Music Sound Check reference
+TARGET_TRUE_PEAK = -1.0   # dBTP safety ceiling for lossy encoding
 
 
 def _run(command: list[str], timeout: int = 900) -> subprocess.CompletedProcess:
@@ -16,8 +24,7 @@ def _run(command: list[str], timeout: int = 900) -> subprocess.CompletedProcess:
 
 
 def _last_loudnorm_stats(stderr: str) -> dict:
-    """Extract the final loudnorm JSON block from FFmpeg diagnostics."""
-    blocks = re.findall(r"\{\s*\"input_i\".*?\}", stderr, flags=re.S)
+    blocks = re.findall(r'\{\s*"input_i".*?\}', stderr, flags=re.S)
     if not blocks:
         raise RuntimeError("FFmpeg не вернул измерения громкости.")
     try:
@@ -26,37 +33,54 @@ def _last_loudnorm_stats(stderr: str) -> dict:
         raise RuntimeError("Не удалось прочитать измерения громкости.") from exc
 
 
+def _measure(path: Path) -> dict:
+    result = _run([
+        "ffmpeg", "-hide_banner", "-nostats", "-i", str(path), "-vn",
+        "-af", f"loudnorm=I={TARGET_LUFS}:TP={TARGET_TRUE_PEAK}:LRA=11:print_format=json",
+        "-f", "null", "-",
+    ])
+    return _last_loudnorm_stats(result.stderr)
+
+
+def _number(stats: dict, key: str) -> float:
+    try:
+        value = float(stats[key])
+    except (KeyError, TypeError, ValueError) as exc:
+        raise RuntimeError(f"Не удалось измерить параметр {key}.") from exc
+    if not math.isfinite(value):
+        raise RuntimeError("В демке слишком мало звука для надёжного измерения.")
+    return value
+
+
 def enhance_loud(input_path: str, output_path: str) -> dict[str, float | str]:
-    """Create a louder, controlled MP3 demo and return loudness report."""
+    """Apply safe adaptive gain; do not compress or EQ the stereo mix blindly."""
     source = Path(input_path)
     target = Path(output_path)
     if not source.is_file() or source.stat().st_size == 0:
         raise ValueError("Исходный аудиофайл пустой или не найден.")
 
-    # Gentle peak control first, then a two-pass loudness stage.
-    pre_chain = (
-        "highpass=f=28: p=2,"
-        "acompressor=threshold=0.125:ratio=2.0:attack=18:release=140:"
-        "makeup=1.25:knee=2.5:link=average"
-    )
-    first_pass = _run([
-        "ffmpeg", "-hide_banner", "-nostats", "-i", str(source), "-vn",
-        "-af", pre_chain + ",loudnorm=I=-10:TP=-1.0:LRA=8:print_format=json",
-        "-f", "null", "-",
-    ])
-    measured = _last_loudnorm_stats(first_pass.stderr)
+    measured = _measure(source)
+    input_lufs = _number(measured, "input_i")
+    input_tp = _number(measured, "input_tp")
 
-    second_filter = (
-        pre_chain + ",loudnorm=I=-10:TP=-1.0:LRA=8:"
-        f"measured_I={measured['input_i']}:"
-        f"measured_TP={measured['input_tp']}:"
-        f"measured_LRA={measured['input_lra']}:"
-        f"measured_thresh={measured['input_thresh']}:"
-        f"offset={measured['target_offset']}:linear=true:print_format=summary"
+    # Desired gain to reach the reference loudness.
+    loudness_gain = TARGET_LUFS - input_lufs
+    # But never raise the measured true peak above the safety ceiling.
+    peak_limited_gain = TARGET_TRUE_PEAK - input_tp
+    applied_gain = min(loudness_gain, peak_limited_gain)
+    # Do not attenuate a very quiet source just because it has unusual metadata.
+    # The min() above only attenuates when the source is already louder than target.
+    applied_gain = max(-24.0, min(36.0, applied_gain))
+
+    # Gain-only processing preserves the original balance and dynamics. The
+    # limiter is a final sample-peak guard, not a loudness-making compressor.
+    filter_chain = (
+        f"volume={applied_gain:.5f}dB:precision=double,"
+        "alimiter=limit=0.891251:level=false:attack=5:release=80"
     )
     _run([
         "ffmpeg", "-y", "-hide_banner", "-nostats", "-i", str(source),
-        "-vn", "-af", second_filter, "-codec:a", "libmp3lame", "-b:a", "320k",
+        "-vn", "-af", filter_chain, "-codec:a", "libmp3lame", "-b:a", "320k",
         "-ar", "44100", "-id3v2_version", "3", str(target),
     ])
 
@@ -69,19 +93,18 @@ def enhance_loud(input_path: str, output_path: str) -> dict[str, float | str]:
             "Пришли более короткую демку или файл меньшего размера."
         )
 
-    try:
-        input_lufs = float(measured.get("input_i", "nan"))
-    except (TypeError, ValueError):
-        input_lufs = float("nan")
-    try:
-        input_peak = float(measured.get("input_tp", "nan"))
-    except (TypeError, ValueError):
-        input_peak = float("nan")
+    output_stats = _measure(target)
+    output_lufs = _number(output_stats, "input_i")
+    output_tp = _number(output_stats, "input_tp")
 
     return {
         "input_lufs": input_lufs,
-        "input_true_peak": input_peak,
-        "target_lufs": -10.0,
-        "target_true_peak": -1.0,
+        "input_true_peak": input_tp,
+        "output_lufs": output_lufs,
+        "output_true_peak": output_tp,
+        "target_lufs": TARGET_LUFS,
+        "target_true_peak": TARGET_TRUE_PEAK,
+        "applied_gain_db": applied_gain,
         "output_size_mb": target.stat().st_size / (1024 * 1024),
+        "note": "Цель достигнута" if abs(output_lufs - TARGET_LUFS) <= 1.0 else "Громкость ограничена запасом по пикам — динамика сохранена",
     }

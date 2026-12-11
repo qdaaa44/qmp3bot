@@ -235,7 +235,7 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
         await query.message.reply_text(
             "🔥 LOUD MIX ENHANCER\n\n"
             "Отправь демку аудиофайлом (MP3, WAV, M4A, OGG, FLAC или AAC).\n"
-            "Я сделаю звучание плотнее и громче, проконтролирую пики и верну отдельный MP3.\n"
+            "Я измерю громкость и пики, затем аккуратно подниму или опущу общий уровень без слепой компрессии.\n"
             "Исходник останется без изменений.\n\n"
             "Отмена: /cancel"
         )
@@ -268,7 +268,7 @@ async def quality_command(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
 async def loud_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     context.user_data["awaiting_loud_mix"] = True
     await update.effective_message.reply_text(
-        "🔥 Пришли демку аудиофайлом — подготовлю LOUD-версию.\n"
+        "🔥 Пришли демку аудиофайлом — измерю LUFS/True Peak и аккуратно подготовлю LOUD-версию.\n"
         "Исходник не изменяется. Для отмены: /cancel"
     )
 
@@ -296,16 +296,18 @@ async def process_loud_mix(message, context: ContextTypes.DEFAULT_TYPE, media) -
             output_path = Path(folder) / "Q.mp3_LOUD.mp3"
             tg_file = await context.bot.get_file(media.file_id)
             await tg_file.download_to_drive(custom_path=str(input_path))
-            await status.edit_text("🎚️ Применяю компрессию, контролирую пики и выравниваю громкость…")
+            await status.edit_text("🎚️ Измеряю LUFS и True Peak. Подбираю безопасную громкость без лишней компрессии…")
             report = await asyncio.to_thread(enhance_loud, str(input_path), str(output_path))
             await status.edit_text("✅ LOUD-версия готова. Отправляю файл…")
             report_text = (
                 "🔥 Q.mp3 — LOUD MIX ГОТОВ\n\n"
-                f"📈 Целевая громкость: {report['target_lufs']:.0f} LUFS\n"
-                f"🛡 True Peak: не выше {report['target_true_peak']:.1f} dBTP\n"
+                f"📊 До: {report['input_lufs']:.1f} LUFS / {report['input_true_peak']:.1f} dBTP\n"
+                f"📈 После: {report['output_lufs']:.1f} LUFS / {report['output_true_peak']:.1f} dBTP\n"
+                f"🎚 Изменение громкости: {report['applied_gain_db']:+.1f} dB\n"
+                f"🎯 Ориентир: около {report['target_lufs']:.0f} LUFS, потолок {report['target_true_peak']:.1f} dBTP\n"
                 f"📦 Размер: {report['output_size_mb']:.1f} МБ\n\n"
-                "Обработка: мягкая компрессия + контроль пиков + двухпроходная нормализация.\n"
-                "Это улучшенная демо-версия, а не замена полноценному сведению и мастерингу."
+                f"{report['note']}. Баланс и динамика исходного микса сохранены: бот не давит звук компрессором вслепую.\n"
+                "Это безопасная подготовка демки, а не полноценное сведение отдельных дорожек."
             )
             with output_path.open("rb") as audio:
                 await message.reply_audio(
