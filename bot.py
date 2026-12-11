@@ -82,40 +82,139 @@ def prepare_thumbnail(folder: Path, video_id: str):
     return None
 
 
+def _normalise_chroma(chroma: np.ndarray) -> np.ndarray:
+    """Robustly normalise a 12-bin chroma vector before key-profile matching."""
+    vector = np.asarray(chroma, dtype=np.float64).reshape(12)
+    vector = np.nan_to_num(vector, nan=0.0, posinf=0.0, neginf=0.0)
+    vector = vector - np.mean(vector)
+    scale = np.std(vector)
+    if scale < 1e-8:
+        return np.zeros(12, dtype=np.float64)
+    return vector / scale
+
+
+def _profile_scores(chroma_vector: np.ndarray):
+    """Score all 24 keys against two independent key-profile families."""
+    profiles = (
+        ("Krumhansl", MAJOR_PROFILE, MINOR_PROFILE),
+        ("Temperley",
+         np.array([5.0, 2.0, 3.5, 2.0, 4.5, 4.0, 2.0, 4.5, 2.0, 3.5, 1.5, 2.5]),
+         np.array([5.0, 2.5, 3.5, 4.5, 2.5, 3.5, 2.0, 4.0, 3.0, 3.5, 2.0, 3.5])),
+    )
+    scores = {}
+    for family, major_profile, minor_profile in profiles:
+        for index, name in enumerate(KEY_NAMES):
+            for mode, base in (("major", major_profile), ("minor", minor_profile)):
+                template = np.roll(base, index)
+                template = _normalise_chroma(template)
+                score = float(np.dot(chroma_vector, template) / 12.0)
+                scores[(name, mode, family)] = score
+    return scores
+
+
+def _estimate_key(harmonic: np.ndarray, sr: int):
+    """Ensemble key estimate using CQT/STFT/CENS, multiple sections and profiles."""
+    tuning = librosa.estimate_tuning(y=harmonic, sr=sr)
+    representations = []
+    representations.append(librosa.feature.chroma_cqt(y=harmonic, sr=sr, tuning=tuning))
+    representations.append(librosa.feature.chroma_stft(y=harmonic, sr=sr, tuning=tuning))
+    representations.append(librosa.feature.chroma_cens(y=harmonic, sr=sr, tuning=tuning))
+
+    duration = len(harmonic) / sr
+    # Analyse overlapping passages: a single chorus or intro should not decide the whole track.
+    window_seconds = min(24.0, duration)
+    window = max(1, int(window_seconds * sr))
+    hop = max(1, int(window * 0.5))
+    starts = list(range(0, max(1, len(harmonic) - window + 1), hop))
+    final_start = max(0, len(harmonic) - window)
+    if not starts or starts[-1] != final_start:
+        starts.append(final_start)
+
+    key_votes = []
+    all_scores = {}
+    for chroma in representations:
+        rep_name = "cqt" if len(representations) and chroma is representations[0] else (
+            "stft" if chroma is representations[1] else "cens"
+        )
+        rep_votes = []
+        for start_sample in starts:
+            end_sample = min(len(harmonic), start_sample + window)
+            # Chroma frame rates differ by feature implementation; map sample bounds by duration.
+            frame_rate = chroma.shape[1] / max(duration, 1e-9)
+            a = max(0, min(chroma.shape[1] - 1, int(start_sample / sr * frame_rate)))
+            b = max(a + 1, min(chroma.shape[1], int(end_sample / sr * frame_rate)))
+            segment_vector = _normalise_chroma(np.mean(chroma[:, a:b], axis=1))
+            scores = _profile_scores(segment_vector)
+            combined = {}
+            for key_name in KEY_NAMES:
+                for mode in ("major", "minor"):
+                    combined[(key_name, mode)] = float(np.mean([
+                        scores[(key_name, mode, "Krumhansl")],
+                        scores[(key_name, mode, "Temperley")],
+                    ]))
+            ranked = sorted(combined.items(), key=lambda item: item[1], reverse=True)
+            rep_votes.append((ranked[0][0], ranked[0][1], ranked[1][1]))
+            for key, value in combined.items():
+                all_scores.setdefault((rep_name, key), []).append(value)
+        key_votes.append(rep_votes)
+
+    # Average across representations and use the median across sections to reduce outlier influence.
+    aggregate = {}
+    for key in [(n, m) for n in KEY_NAMES for m in ("major", "minor")]:
+        values = []
+        for rep_name in ("cqt", "stft", "cens"):
+            values.extend(all_scores.get((rep_name, key), []))
+        aggregate[key] = float(np.median(values)) if values else -1.0
+
+    ranked = sorted(aggregate.items(), key=lambda item: item[1], reverse=True)
+    best_key, best_score = ranked[0]
+    margin = best_score - ranked[1][1]
+
+    # Confidence also requires agreement between feature methods and across track sections.
+    representation_winners = []
+    for rep_name in ("cqt", "stft", "cens"):
+        rep_ranked = sorted(
+            [(key, float(np.median(values))) for (name, key), values in all_scores.items()
+             if name == rep_name],
+            key=lambda item: item[1], reverse=True,
+        )
+        if rep_ranked:
+            representation_winners.append(rep_ranked[0][0])
+    agreement = sum(vote == best_key for vote in representation_winners)
+    section_votes = [vote[0] for group in key_votes for vote in group]
+    section_agreement = (sum(vote == best_key for vote in section_votes) / len(section_votes)) if section_votes else 0.0
+
+    if margin >= 0.075 and agreement == 3 and section_agreement >= 0.65:
+        confidence = "высокая — методы и фрагменты совпали"
+    elif margin >= 0.035 and agreement >= 2 and section_agreement >= 0.45:
+        confidence = "средняя — возможна соседняя тональность"
+    else:
+        confidence = "низкая — тональность неоднозначна, не выдаю её за точную"
+
+    return f"{best_key[0]} {best_key[1]}", confidence
+
+
 def analyze_audio(audio_path: str):
-    """Estimate tempo and musical key. Results are approximate, especially for short/noisy loops."""
+    """Estimate tempo and musical key; key confidence is based on an ensemble, not a guarantee."""
     wav_path = str(Path(audio_path).with_suffix(".analysis.wav"))
     try:
         subprocess.run(
-            ["ffmpeg", "-y", "-i", audio_path, "-vn", "-ac", "1",
+            ["ffmpeg", "-y", "-i", audio_path, "-vn", "-ac", "2",
              "-ar", "22050", "-t", "180", wav_path],
             check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
             timeout=90,
         )
         y, sr = librosa.load(wav_path, sr=22050, mono=True)
-        if len(y) < sr * 5:
-            raise ValueError("Аудио слишком короткое для анализа (нужно хотя бы 5 секунд).")
+        if len(y) < sr * 8:
+            raise ValueError("Аудио слишком короткое для анализа (нужно хотя бы 8 секунд).")
 
         tempo, _ = librosa.beat.beat_track(y=y, sr=sr)
         bpm = float(np.asarray(tempo).reshape(-1)[0])
 
-        chroma = librosa.feature.chroma_cqt(y=y, sr=sr)
-        chroma_mean = np.mean(chroma, axis=1)
-        chroma_mean = (chroma_mean - chroma_mean.mean()) / (chroma_mean.std() + 1e-9)
-
-        candidates = []
-        for i, name in enumerate(KEY_NAMES):
-            major = np.roll(MAJOR_PROFILE, i)
-            minor = np.roll(MINOR_PROFILE, i)
-            major = (major - major.mean()) / major.std()
-            minor = (minor - minor.mean()) / minor.std()
-            candidates.append((float(np.corrcoef(chroma_mean, major)[0, 1]), f"{name} major"))
-            candidates.append((float(np.corrcoef(chroma_mean, minor)[0, 1]), f"{name} minor"))
-
-        candidates.sort(reverse=True)
-        key = candidates[0][1]
-        confidence_gap = candidates[0][0] - candidates[1][0]
-        confidence = "уверенно" if confidence_gap > 0.08 else "приблизительно"
+        harmonic, _ = librosa.effects.hpss(y)
+        if np.max(np.abs(harmonic)) < 1e-5:
+            raise ValueError("В записи недостаточно выраженной гармонической составляющей.")
+        key, confidence = _estimate_key(harmonic, sr)
         return bpm, key, confidence
     finally:
         try:
@@ -253,7 +352,7 @@ async def analyze_telegram_audio(update: Update, context: ContextTypes.DEFAULT_T
             f"🥁 BPM: {bpm:.0f}\n"
             f"🎹 Тональность: {key}\n"
             f"📊 Оценка: {confidence}\n\n"
-            "Результат автоматический и может ошибаться на коротких или мелодически неоднозначных битах."
+            "Тональность оценивается несколькими методами. Если уверенность низкая, в бите может не хватать однозначной гармонии."
         )
     except Exception:
         log.exception("Audio analysis failed")
@@ -284,7 +383,7 @@ async def handle_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
             )
             bpm, key, confidence = await asyncio.to_thread(analyze_audio, path)
             await message.reply_text(
-                f"🎛️ Анализ бита\n🥁 BPM: {bpm:.0f}\n🎹 Тональность: {key}\n📊 Оценка: {confidence}"
+                f"🎛️ Анализ бита\n🥁 BPM: {bpm:.0f}\n🎹 Тональность: {key}\n📊 Надёжность: {confidence}"
             )
             with open(path, "rb") as audio:
                 if thumbnail_path:
