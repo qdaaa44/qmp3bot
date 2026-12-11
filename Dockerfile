@@ -9,10 +9,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg curl unz
     && rm -rf /var/lib/apt/lists/*
 
 ENV PATH="/usr/local/bin:${PATH}"
-
 WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir --upgrade -r requirements.txt
-COPY bot.py .
-
+COPY . .
 CMD ["python", "bot.py"]

@@ -1,6 +1,5 @@
-python-telegram-bot==21.10
-yt-dlp[default]
-Pillow
-librosa>=0.10.2
-numpy>=1.26
-soundfile
+python-telegram-bot>=21.0,<23.0
+yt-dlp>=2025.1.15
+librosa>=0.10.2,<1.0
+numpy>=1.26,<3.0
+Pillow>=10.0,<13.0
