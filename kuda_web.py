@@ -161,7 +161,15 @@ class Handler(BaseHTTPRequestHandler):
         if not str(file).startswith(str(root)) or not file.is_file():
             self._send(404, "no", "text/plain; charset=utf-8")
             return
-        kind = "text/html; charset=utf-8" if file.suffix == ".html" else "image/png"
+        mime_types = {
+            ".html": "text/html; charset=utf-8",
+            ".png": "image/png",
+            ".jpg": "image/jpeg",
+            ".jpeg": "image/jpeg",
+            ".webp": "image/webp",
+            ".svg": "image/svg+xml",
+        }
+        kind = mime_types.get(file.suffix.lower(), "application/octet-stream")
         self._send(200, file.read_bytes(), kind)
 
     def do_POST(self):
