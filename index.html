@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Кьюда</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: #141210; color: #f3ead8;
+    font: 16px/1.45 Manrope, system-ui, sans-serif;
+  }
+  main { max-width: 32rem; margin: 0 auto; padding: 1.25rem 1rem 2rem; }
+  h1 { font-family: Syne, system-ui, sans-serif; font-size: 1.8rem; margin: 0; }
+  .sub { color: #a89888; font-size: 0.9rem; margin: 0.25rem 0 0.8rem; }
+  .stage {
+    position: relative; height: 22rem; overflow: hidden;
+    border: 1px solid #49332d; border-radius: 1.25rem;
+    background: #160e0d url("pet/room.png?v=1") center 54% / cover no-repeat;
+    isolation: isolate; box-shadow: 0 16px 38px rgba(0,0,0,.32);
+  }
+  .stage::before {
+    content:""; position:absolute; inset:0; z-index:0; pointer-events:none;
+    background:linear-gradient(180deg,rgba(8,5,8,.08),transparent 46%,rgba(5,3,4,.26));
+    transition:background .8s ease;
+  }
+  .stage.room-day { background-image:url("pet/room-day.jpg?v=1"); }
+  .stage.room-evening { background-image:url("pet/room-evening.jpg?v=1"); }
+  .stage.room-night { background-image:url("pet/room.png?v=1"); }
+  .stage.room-day::before { background:linear-gradient(180deg,rgba(255,224,170,.02),rgba(255,198,120,.02) 55%,rgba(5,3,4,.08)); }
+  .stage.room-evening::before { background:linear-gradient(180deg,rgba(80,24,44,.12),rgba(255,111,63,.10) 55%,rgba(8,3,9,.24)); }
+  .stage.room-night::before { background:linear-gradient(180deg,rgba(5,8,24,.18),rgba(9,8,25,.12) 48%,rgba(2,2,8,.38)); }
+  .stage.room-bright::before { background:linear-gradient(180deg,rgba(255,191,112,.04),rgba(255,174,94,.12) 55%,rgba(5,3,4,.14)); }
+  .stage.room-moon::after, .stage.room-night::after {
+    content:""; position:absolute; inset:0; z-index:1; pointer-events:none;
+    background:rgba(38,54,102,.24); mix-blend-mode:screen;
+  }
+  .room-label {
+    position:absolute; z-index:4; top:.65rem; left:.7rem; padding:.35rem .65rem;
+    border:1px solid rgba(255,224,190,.18); border-radius:999px;
+    background:rgba(15,9,10,.58); color:#f0d7bd; font-size:.72rem;
+    letter-spacing:.04em; backdrop-filter:blur(8px);
+  }
+  .room-tools { display:grid; grid-template-columns:repeat(3,1fr); gap:.45rem; margin-top:.55rem; }
+  .room-tools button { min-height:2.45rem; text-align:center; padding:.45rem .35rem; font-size:.82rem; background:#241d1a; border:1px solid #3b2d28; }
+  .room-tools button.active { background:#493027; border-color:#9c6546; color:#ffe0bd; }
+  .room-tools button small { font-size:.68rem; }
+  .pet {
+    position: absolute; z-index: 2; bottom: 0.25rem; width: 10rem; height: 11.5rem;
+    transform: translateX(-50%); transition: left 1.6s cubic-bezier(.45,.05,.2,1), bottom .5s ease;
+    transform-origin: center bottom;
+  }
+  /* Кьюда спит только на кровати слева в комнате. */
+  .pet.at-bed { bottom: .15rem; width: 9.5rem; height: 10.8rem; }
+  .pet.at-desk { bottom: .25rem; }
+  @media (max-width: 380px) {
+    .pet { width: 8.5rem; height: 10rem; }
+    .pet.at-bed { width: 8.2rem; height: 9.6rem; }
+  }
+  .pet img { width: 100%; height: 100%; object-fit: contain; object-position: bottom; user-select: none; -webkit-user-drag: none; }
+  .pet { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  .pet:focus-visible { outline: 2px solid #e8a16b; outline-offset: 4px; border-radius: 1rem; }
+  .stage { touch-action: manipulation; }
+  .pet.loved { filter: drop-shadow(0 0 12px rgba(232, 161, 107, .25)); }
+  .pet.idle { animation: breathe 3.4s ease-in-out infinite; }
+  .pet.walk { animation: bob .36s ease-in-out infinite; }
+  .pet.sleep { animation: doze 4.8s ease-in-out infinite; }
+  .pet.jump { animation: hop .58s ease; }
+  .pet.eat { animation: chew .7s ease-in-out infinite; }
+  @keyframes breathe {
+    50% { transform: translateX(-50%) scaleX(var(--face,1)) scale(1.02,.98); }
+  }
+  @keyframes bob {
+    50% { transform: translateX(-50%) scaleX(var(--face,1)) translateY(-10px); }
+  }
+  @keyframes doze {
+    50% { transform: translateX(-50%) scaleX(var(--face,1)) rotate(-1.6deg); }
+  }
+  @keyframes hop {
+    38% { transform: translateX(-50%) scaleX(var(--face,1)) translateY(-48px); }
+  }
+  @keyframes chew {
+    40% { transform: translateX(-50%) scaleX(var(--face,1)) rotate(-2deg); }
+  }
+  .line {
+    min-height: 3.2rem; margin-top: .8rem; padding: .8rem 1rem;
+    background: #1e1a17; border-radius: 1rem;
+  }
+  .menu { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; margin-top: .8rem; }
+  button, .send {
+    min-height: 2.75rem; border: 0; border-radius: 1rem; color: inherit;
+    background: #2a2420; text-align: left; padding: .55rem .75rem; cursor: pointer;
+  }
+  button small { display: block; color: #a89888; }
+  button.wide { grid-column: 1 / -1; }
+  form { display: flex; gap: .5rem; margin-top: .8rem; }
+  input {
+    flex: 1; min-height: 2.75rem; border-radius: 1rem; border: 1px solid #3a322c;
+    background: #1e1a17; color: inherit; padding: 0 1rem;
+  }
+  .send { width: 2.75rem; background: #e85d2a; color: #1a0c06; font-weight: 700; }
+  .send:disabled { opacity: .4; }
+</style>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600&family=Syne:wght@700&display=swap">
+</head>
+<body>
+<main>
+  <h1>Кьюда</h1>
+  <p class="sub">Q.mp3. Говорю про музыку и веду в меню бота.</p>
+  <div class="stage" id="stage" aria-label="Комната Кьюды">
+    <div class="room-label" id="roomLabel">КОМНАТА КЬЮДЫ · НОЧЬ</div>
+    <div class="pet idle" id="pet" style="left:72%" role="button" tabindex="0" aria-label="Погладить Кьюду"><img id="sprite" alt="Кьюда" draggable="false" src="pet/idle.png"></div>
+  </div>
+  <div class="room-tools" aria-label="Управление комнатой">
+    <button type="button" id="lampBtn" aria-pressed="false">Лампа<small>Тёплый свет</small></button>
+    <button type="button" id="windowBtn" aria-pressed="false">Окно<small>Лунный свет</small></button>
+    <button type="button" id="recordBtn" aria-pressed="false">Пластинка<small>Включить</small></button>
+  </div>
+  <p class="line" id="line">Добро пожаловать ко мне домой. Только тапки у двери оставь.</p>
+  <div class="menu" id="menu"></div>
+  <form id="form">
+    <input id="text" placeholder="Написать Кьюде" autocomplete="off">
+    <button class="send" type="submit" aria-label="Отправить">→</button>
+  </form>
+</main>
+<script>
+const MENU = [
+  ["Скачать музыку", "YouTube → MP3", "Пришли ссылку на YouTube в чат Q.mp3 — подготовлю MP3. Сам я ссылку отсюда не качаю."],
+  ["Анализировать бит", "BPM и тональность", "Отправь аудиофайл боту: MP3, WAV, M4A, OGG, FLAC или AAC. Он снимет BPM и тональность. Я цифры не выдумываю."],
+  ["Улучшить демку", "LOUD", "В боте нажми «Улучшить демку» или напиши /loud, потом пришли демку. Исходник не трогает. Отмена — /cancel."],
+  ["Качество MP3", "128 / 192 / 320", "Качество ставится в меню бота или командой /quality: 128, 192 или 320. По умолчанию 320."],
+  ["Помощь", "Команды", "YouTube — MP3. Аудиофайл — BPM и тональность. /loud — LOUD. /cancel — отмена. /quality — битрейт. /resetai — очистить разговор."]
+];
+const SELF = {
+  sit: ["Сижу. Если бит — кидай в анализ.", "Меню снизу. Я только направляю."],
+  walk: ["Пойду. Ссылка на YouTube — это «Скачать».", "BPM сам не выдумаю."],
+  eat: ["Перехватил. Демка готова — жми LOUD.", "Качество MP3: 128, 192 или 320."],
+  smoke: ["Перекур. Сведение обсудим, файл не трогаю."],
+  nap: ["Лягу. /cancel, если бот ждал файл."],
+  stretch: ["Встал. Меню на месте."]
+};
+const poseFile = { idle: "idle", happy: "happy", angry: "angry", sleep: "sleep", walk: "walk", jump: "jump" };
+const pet = document.getElementById("pet");
+const sprite = document.getElementById("sprite");
+const line = document.getElementById("line");
+const menu = document.getElementById("menu");
+const ROOM_SPOTS = { bed: 16, rug: 48, desk: 76, window: 51 };
+let x = ROOM_SPOTS.desk, face = 1, hold = 0, busy = false;
+const STORE_KEY = "qmp3-kuda-v1";
+let saved = {};
+try { saved = JSON.parse(localStorage.getItem(STORE_KEY) || "{}"); } catch (e) {}
+let history = Array.isArray(saved.history) ? saved.history.slice(-8) : [];
+let bond = Math.max(0, Math.min(100, Number(saved.bond) || 0));
+let lastTouch = Number(saved.lastTouch) || 0;
+let interactionCount = Number(saved.interactionCount) || 0;
+let actionTimer = null, interactionHold = 0;
+let roomLamp = !!saved.roomLamp, roomMoon = !!saved.roomMoon, recordPlaying = false;
+function persist() {
+  try { localStorage.setItem(STORE_KEY, JSON.stringify({ history, bond, lastTouch, interactionCount, roomLamp, roomMoon })); } catch (e) {}
+}
+function bondUp(points = 1) {
+  bond = Math.min(100, bond + points);
+  interactionCount++;
+  lastTouch = Date.now();
+  persist();
+}
+function haptic(style = "light") {
+  try { if (tg && tg.HapticFeedback) tg.HapticFeedback.impactOccurred(style); } catch (e) {}
+}
+const tg = window.Telegram && window.Telegram.WebApp;
+if (tg) { tg.ready(); tg.expand(); try { tg.MainButton.setText("Сказать Кьюде"); tg.MainButton.show(); tg.MainButton.onClick(() => document.getElementById("text").focus()); } catch (e) {} }
+
+MENU.forEach((item, index) => {
+  const button = document.createElement("button");
+  button.type = "button";
+  if (index === 4) button.className = "wide";
+  button.innerHTML = item[0] + "<small>" + item[1] + "</small>";
+  button.onclick = () => {
+    hold = Date.now() + 12000; interactionHold = Date.now() + 1800;
+    bondUp(1); haptic("light");
+    line.textContent = item[2];
+    show("happy", "eat");
+    clearTimeout(actionTimer);
+    actionTimer = setTimeout(() => show("idle", "idle"), 1800);
+  };
+  menu.appendChild(button);
+});
+
+const roomStage = document.getElementById("stage");
+const lampBtn = document.getElementById("lampBtn");
+const windowBtn = document.getElementById("windowBtn");
+const recordBtn = document.getElementById("recordBtn");
+const MOSCOW_TIME_ZONE = "Europe/Moscow";
+function moscowHourAndTime() {
+  const parts = new Intl.DateTimeFormat("ru-RU", {
+    timeZone: MOSCOW_TIME_ZONE, hour: "2-digit", minute: "2-digit", hourCycle: "h23"
+  }).formatToParts(new Date());
+  const values = Object.fromEntries(parts.map(part => [part.type, part.value]));
+  return { hour: Number(values.hour), time: `${values.hour}:${values.minute}` };
+}
+function updateRoomTime() {
+  const { hour, time } = moscowHourAndTime();
+  let period, label;
+  if (hour >= 7 && hour < 18) { period = "day"; label = "ДЕНЬ"; }
+  else if (hour >= 18 && hour < 23) { period = "evening"; label = "ВЕЧЕР"; }
+  else { period = "night"; label = "НОЧЬ"; }
+  roomStage.classList.remove("room-day", "room-evening", "room-night");
+  roomStage.classList.add(`room-${period}`);
+  document.getElementById("roomLabel").textContent = `КОМНАТА КЬЮДЫ · ${label} · ${time} МСК`;
+  roomStage.dataset.timePeriod = period;
+}
+function syncRoom() {
+  roomStage.classList.toggle("room-bright", roomLamp);
+  roomStage.classList.toggle("room-moon", roomMoon);
+  lampBtn.classList.toggle("active", roomLamp); lampBtn.setAttribute("aria-pressed", String(roomLamp));
+  windowBtn.classList.toggle("active", roomMoon); windowBtn.setAttribute("aria-pressed", String(roomMoon));
+  recordBtn.classList.toggle("active", recordPlaying); recordBtn.setAttribute("aria-pressed", String(recordPlaying));
+}
+lampBtn.onclick = () => { roomLamp = !roomLamp; if (roomLamp) roomMoon = false; syncRoom(); persist(); haptic("light"); line.textContent = roomLamp ? "Кьюда щёлкает лампой. Вот теперь уютно." : "Кьюда выключает настольную лампу."; };
+windowBtn.onclick = () => { roomMoon = !roomMoon; if (roomMoon) roomLamp = false; syncRoom(); persist(); haptic("light"); line.textContent = roomMoon ? "За окном ночь. Кьюда смотрит на луну." : "Лунный свет больше не заливает комнату."; };
+recordBtn.onclick = () => { recordPlaying = !recordPlaying; syncRoom(); haptic("light"); line.textContent = recordPlaying ? "Кьюда ставит пластинку. Комната наполняется воображаемым битом." : "Кьюда останавливает проигрыватель."; if (recordPlaying) { show("happy", "eat"); clearTimeout(actionTimer); actionTimer = setTimeout(() => show("idle", "idle"), 2200); } };
+syncRoom();
+updateRoomTime();
+setInterval(updateRoomTime, 60 * 1000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) updateRoomTime(); });
+
+function pick(list) { return list[Math.floor(Math.random() * list.length)]; }
+function say(text) { if (Date.now() > hold && !busy) line.textContent = text; }
+function petReaction() {
+  if (busy) return;
+  const wasSleeping = pet.classList.contains("sleep");
+  bondUp(2); hold = Date.now() + 6500; interactionHold = Date.now() + 1900; haptic("medium");
+  pet.classList.add("loved");
+  const replies = bond < 10
+    ? ["О, это мне? Приятно вообще-то.", "Чего тыкаешь… ладно, продолжай.", "Я тут, босс. Не сплю. Почти."]
+    : bond < 35
+      ? ["О, опять ты! Уже привыкаю.", "Хех. Ладно, погладить можно.", "Я как раз ждал, когда ты заглянешь."]
+      : ["Свой человек пришёл.", "Ну всё, настроение поднялось.", "Заходи почаще, я тут не просто так сижу."];
+  line.textContent = pick(replies);
+  show("happy", "eat");
+  clearTimeout(actionTimer);
+  actionTimer = setTimeout(() => {
+    pet.classList.remove("loved");
+    if (wasSleeping) { show("walk", "walk"); go(ROOM_SPOTS.rug); }
+    else show("idle", "idle");
+  }, 1900);
+}
+pet.addEventListener("click", (event) => { event.stopPropagation(); petReaction(); });
+pet.addEventListener("keydown", (event) => {
+  if (event.key === "Enter" || event.key === " ") { event.preventDefault(); petReaction(); }
+});
+document.getElementById("stage").addEventListener("click", (event) => {
+  if (event.target.closest("#pet") || busy) return;
+  const rect = event.currentTarget.getBoundingClientRect();
+  const destination = Math.max(12, Math.min(88, ((event.clientX - rect.left) / rect.width) * 100));
+  if (Math.abs(destination - x) < 5) return;
+  bondUp(1); haptic("light"); hold = Date.now() + 4500; interactionHold = Date.now() + 1800;
+  go(destination); show("walk", "walk");
+  line.textContent = pick(["Иду, иду. Что там?", "Зачем звал? Я на месте.", "Проверяю территорию."]);
+  clearTimeout(actionTimer);
+  actionTimer = setTimeout(() => show("idle", "idle"), 1700);
+});
+function show(pose, beat) {
+  sprite.src = "pet/" + (poseFile[pose] || "idle") + ".png";
+  pet.className = "pet " + beat + (pose === "sleep" ? " at-bed" : (x >= 67 ? " at-desk" : ""));
+  pet.style.setProperty("--face", face);
+  pet.style.left = x + "%";
+}
+function go(dest) {
+  dest = Math.max(12, Math.min(88, dest));
+  face = dest < x ? -1 : 1;
+  x = dest;
+  pet.style.left = x + "%";
+  pet.style.setProperty("--face", face);
+}
+function wait(ms) { return new Promise((resolve) => setTimeout(resolve, ms)); }
+
+async function sleepInBed(duration = 12000) {
+  // Даже если Кьюда задремал днём, он сначала идёт именно к кровати.
+  if (Math.abs(x - ROOM_SPOTS.bed) > 3) {
+    show("walk", "walk"); go(ROOM_SPOTS.bed); await wait(1700);
+  }
+  show("sleep", "sleep");
+  say(pick(SELF.nap));
+  await wait(duration);
+  show("jump", "jump");
+  say(pick(SELF.stretch));
+  await wait(650);
+  show("walk", "walk"); go(ROOM_SPOTS.rug); await wait(1500);
+  show("idle", "idle");
+}
+
+async function live() {
+  await wait(800);
+  while (true) {
+    while (busy || Date.now() < interactionHold) await wait(300);
+    const hour = moscowHourAndTime().hour;
+    const night = hour >= 23 || hour < 7;
+    const roll = Math.random();
+    if (Date.now() - lastTouch > 15 * 60 * 1000 && roll < 0.08) {
+      say(pick(["Ты там как? Я пока присмотрю за студией.", "Если будет новый бит — зови.", "Тут тихо. Даже колонки скучают."]));
+      await wait(6500); continue;
+    }
+    if (night) {
+      await sleepInBed(12000); await wait(2400); continue;
+    }
+    if (roll < 0.16) {
+      await sleepInBed(5500); await wait(1600); continue;
+    }
+    if (roll < 0.5) {
+      show("walk", "walk"); go(Math.random() < 0.5 ? ROOM_SPOTS.rug : ROOM_SPOTS.desk); say(pick(SELF.walk)); await wait(1700);
+      show("happy", "eat"); say(pick(SELF.eat)); await wait(4000);
+      show("idle", "idle"); await wait(2600); continue;
+    }
+    if (roll < 0.78) {
+      show("walk", "walk"); go(ROOM_SPOTS.rug + (Math.random() * 24 - 12)); say(pick(SELF.walk)); await wait(1600);
+      if (Math.random() < 0.55) { show("jump", "jump"); await wait(600); }
+      show("idle", "idle"); say(pick(SELF.sit)); await wait(4600); continue;
+    }
+    show("idle", "idle"); say(pick(SELF.smoke)); await wait(5000);
+  }
+}
+
+async function talk(text) {
+  if (!text || busy) return;
+  busy = true; hold = Date.now() + 28000; show("idle", "idle"); line.textContent = "…";
+  try {
+    const response = await fetch("/api/kuda-chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message: text, history })
+    });
+    const data = await response.json();
+    const reply = data.ok ? data.text : (data.error || "Не ответил.");
+    line.textContent = reply;
+    history = history.concat([{ role: "user", text }, { role: "model", text: reply }]).slice(-8);
+    bondUp(1); persist();
+  } catch (error) {
+    line.textContent = "Открой меня кнопкой «Кьюда» в боте. Отсюда ИИ бота не достать.";
+  } finally {
+    busy = false; hold = Date.now() + 22000;
+  }
+}
+
+document.getElementById("form").onsubmit = (event) => {
+  event.preventDefault();
+  const input = document.getElementById("text");
+  const text = input.value.trim();
+  input.value = "";
+  talk(text);
+};
+// Возвращаем Кьюду к последнему разговору после повторного открытия Mini App.
+if (history.length) line.textContent = "С возвращением. Продолжим с того места?";
+if (bond >= 35) pet.setAttribute("aria-label", "Погладить Кьюду — вы уже друзья");
+live();
+</script>
+</body>
+</html>
