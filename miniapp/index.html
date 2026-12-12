@@ -16,13 +16,21 @@
   h1 { font-family: Syne, system-ui, sans-serif; font-size: 1.8rem; margin: 0; }
   .sub { color: #a89888; font-size: 0.9rem; margin: 0.25rem 0 0.8rem; }
   .stage {
-    position: relative; height: 22rem; overflow: hidden;
-    border: 1px solid #3a322c; border-radius: 1.25rem; background: #1e1a17;
+    position: relative; width: 100%; aspect-ratio: 16 / 9; height: auto;
+    overflow: hidden; border: 1px solid #3a322c; border-radius: 1.25rem;
+    background: #1e1a17;
+  }
+  .room-background {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    object-fit: fill; pointer-events: none; user-select: none;
   }
   .pet {
-    position: absolute; bottom: 0.4rem; width: 16rem; height: 18rem;
+    position: absolute; z-index: 1; bottom: 0.15rem; width: 11rem; height: 12.5rem;
     transform: translateX(-50%); transition: left 1.6s cubic-bezier(.45,.05,.2,1);
     transform-origin: center bottom;
+  }
+  @media (min-width: 520px) {
+    .pet { width: 13rem; height: 14.5rem; }
   }
   .pet img { width: 100%; height: 100%; object-fit: contain; object-position: bottom; user-select: none; -webkit-user-drag: none; }
   .pet { cursor: pointer; -webkit-tap-highlight-color: transparent; }
@@ -74,7 +82,10 @@
 <main>
   <h1>Кьюда</h1>
   <p class="sub">Q.mp3. Говорю про музыку и веду в меню бота.</p>
-  <div class="stage" id="stage"><div class="pet idle" id="pet" style="left:48%" role="button" tabindex="0" aria-label="Погладить Кьюду"><img id="sprite" alt="" draggable="false" src="pet/idle.png"></div></div>
+  <div class="stage" id="stage">
+    <img class="room-background" id="roomBackground" src="pet/room.png" alt="" draggable="false">
+    <div class="pet idle" id="pet" style="left:48%" role="button" tabindex="0" aria-label="Погладить Кьюду"><img id="sprite" alt="" draggable="false" src="pet/idle.png"></div>
+  </div>
   <p class="line" id="line">Я из бота Q.mp3. Биты, BPM, сведение и задачи меню.</p>
   <div class="menu" id="menu"></div>
   <form id="form">
@@ -101,6 +112,29 @@ const SELF = {
 const poseFile = { idle: "idle", happy: "happy", angry: "angry", sleep: "sleep", walk: "walk", jump: "jump" };
 const pet = document.getElementById("pet");
 const sprite = document.getElementById("sprite");
+const roomBackground = document.getElementById("roomBackground");
+function updateRoomBackground() {
+  let hour = 0;
+  try {
+    const parts = new Intl.DateTimeFormat("en-GB", {
+      timeZone: "Europe/Moscow", hour: "2-digit", hourCycle: "h23"
+    }).formatToParts(new Date());
+    hour = Number(parts.find(part => part.type === "hour")?.value ?? 0);
+  } catch (e) {
+    hour = new Date().getUTCHours() + 3;
+    hour = (hour + 24) % 24;
+  }
+  const image = hour >= 7 && hour < 18
+    ? "pet/room-day.jpg"
+    : hour >= 18 && hour < 23
+      ? "pet/room-evening.jpg"
+      : "pet/room.png";
+  if (roomBackground && !roomBackground.src.endsWith(image)) {
+    roomBackground.src = image;
+  }
+}
+updateRoomBackground();
+setInterval(updateRoomBackground, 5 * 60 * 1000);
 const line = document.getElementById("line");
 const menu = document.getElementById("menu");
 let x = 48, face = 1, hold = 0, busy = false;
