@@ -11,6 +11,7 @@ import yt_dlp
 from PIL import Image
 from music_analyzer import analyze_audio
 from mix_enhancer import enhance_loud
+from music_ai import music_ai_commentary
 from kuda_web import kuda_button, start_kuda_server, public_url
 from kuda_pet import (
     default_pet_state, apply_time_passed, do_action,
@@ -190,6 +191,11 @@ def prepare_thumbnail(folder: Path, video_id: str):
 
 
 def download_mp3(url: str, folder_name: str, bitrate: str):
+    """Download audio reliably and convert it with FFmpeg.
+
+    Thumbnail embedding is deliberately omitted: a bad thumbnail must never
+    prevent an otherwise valid MP3 from being delivered.
+    """
     folder = Path(folder_name)
     output = str(folder / "%(id)s.%(ext)s")
     options = {
@@ -204,26 +210,46 @@ def download_mp3(url: str, folder_name: str, bitrate: str):
         "js_runtimes": {"deno": {}},
         "remote_components": {"ejs:github"},
         "postprocessors": [
-            {"key": "FFmpegExtractAudio", "preferredcodec": "mp3", "preferredquality": bitrate},
+            {"key": "FFmpegExtractAudio", "preferredcodec": "mp3", "preferredquality": str(bitrate)},
             {"key": "FFmpegMetadata"},
-            {"key": "EmbedThumbnail"},
         ],
-        "socket_timeout": 30,
-        "retries": 2,
+        "socket_timeout": 45,
+        "retries": 5,
+        "extractor_retries": 3,
+        "fragment_retries": 5,
+        "file_access_retries": 3,
         "concurrent_fragment_downloads": 4,
+        "overwrites": True,
     }
-    with yt_dlp.YoutubeDL(options) as ydl:
-        info = ydl.extract_info(url, download=True)
+
+    last_error = None
+    info = None
+    for attempt in range(2):
+        try:
+            attempt_options = dict(options)
+            if attempt == 1:
+                # Fallback: avoid thumbnail retrieval and request the simplest
+                # audio format path if the first extractor/postprocessor pass fails.
+                attempt_options.pop("writethumbnail", None)
+                attempt_options["format"] = "bestaudio/best"
+            with yt_dlp.YoutubeDL(attempt_options) as ydl:
+                info = ydl.extract_info(url, download=True)
+            break
+        except Exception as exc:
+            last_error = exc
+            log.exception("yt-dlp attempt %s/2 failed", attempt + 1)
+    if info is None:
+        raise RuntimeError(f"YouTube download failed: {last_error}") from last_error
 
     video_id = str(info.get("id", "audio"))
-    mp3_path = folder / f"{video_id}.mp3"
-    if not mp3_path.exists():
-        matches = list(folder.glob("*.mp3"))
-        if not matches:
-            raise RuntimeError("MP3-файл не был создан.")
-        mp3_path = matches[0]
+    matches = sorted(folder.glob("*.mp3"), key=lambda p: p.stat().st_mtime, reverse=True)
+    if not matches:
+        raise RuntimeError("FFmpeg не создал MP3 после загрузки YouTube.")
+    mp3_path = next((p for p in matches if p.stem == video_id), matches[0])
+    if mp3_path.stat().st_size == 0:
+        raise RuntimeError("Получился пустой MP3-файл.")
     if mp3_path.stat().st_size > MAX_FILE_MB * 1024 * 1024:
-        raise RuntimeError(f"Файл больше лимита {MAX_FILE_MB} МБ.")
+        raise RuntimeError(f"Файл больше лимита Telegram ({MAX_FILE_MB} МБ).")
 
     thumbnail = prepare_thumbnail(folder, video_id)
     title = (info.get("title") or "Q.mp3")[:64]
@@ -398,8 +424,11 @@ async def analyze_telegram_audio(update: Update, context: ContextTypes.DEFAULT_T
             f"🥁 BPM: {bpm:.0f}\n"
             f"🎹 Тональность: {key}\n"
             f"📊 Оценка: {confidence}\n\n"
-            "Тональность оценивается несколькими методами. Если уверенность низкая, в бите может не хватать однозначной гармонии."
+            "Цифры определены аудиоалгоритмами; ИИ помогает интерпретировать результат."
         )
+        ai_note = await asyncio.to_thread(music_ai_commentary, bpm, key, confidence)
+        if ai_note:
+            await message.reply_text("🧠 ИИ-разбор\n" + ai_note)
     except Exception:
         log.exception("Audio analysis failed")
         await status.edit_text(
@@ -419,7 +448,7 @@ async def handle_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
         return
 
     bitrate = context.user_data.get("bitrate", DEFAULT_BITRATE)
-    status = await message.reply_text(f"Получил ссылку. Готовлю MP3 ({bitrate} kbps)… 🎧")
+    status = await message.reply_text(f"Получил ссылку. Загружаю и конвертирую в MP3 ({bitrate} kbps)… 🎧")
     await context.bot.send_chat_action(message.chat_id, ChatAction.UPLOAD_DOCUMENT)
 
     try:
@@ -427,29 +456,54 @@ async def handle_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
             path, title, performer, thumbnail_path = await asyncio.to_thread(
                 download_mp3, url, folder, bitrate
             )
-            await status.edit_text("MP3 готов. Быстро определяю BPM и тональность… ⚡")
-            bpm, key, confidence = await asyncio.to_thread(analyze_audio, path)
-            await message.reply_text(
-                f"🎛️ Анализ бита\n🥁 BPM: {bpm:.0f}\n🎹 Тональность: {key}\n📊 Надёжность: {confidence}"
-            )
+
+            # Analysis is a separate stage: if Librosa fails, the MP3 is still sent.
+            analysis_result = None
+            try:
+                await status.edit_text("MP3 готов. Проверяю BPM и тональность… ⚡")
+                analysis_result = await asyncio.to_thread(analyze_audio, path)
+            except Exception:
+                log.exception("Post-conversion BPM/key analysis failed; delivering MP3 anyway")
+
+            await status.edit_text("✅ Конвертация завершена. Отправляю MP3…")
             with open(path, "rb") as audio:
-                if thumbnail_path:
+                if thumbnail_path and Path(thumbnail_path).is_file():
                     with open(thumbnail_path, "rb") as thumbnail:
                         await message.reply_audio(
                             audio=audio, title=title, performer=performer,
                             thumbnail=thumbnail, filename="Q.mp3",
-                            read_timeout=120, write_timeout=120, connect_timeout=30,
+                            read_timeout=180, write_timeout=180, connect_timeout=30,
                         )
                 else:
                     await message.reply_audio(
                         audio=audio, title=title, performer=performer, filename="Q.mp3",
-                        read_timeout=120, write_timeout=120, connect_timeout=30,
+                        read_timeout=180, write_timeout=180, connect_timeout=30,
                     )
+
+            if analysis_result:
+                bpm, key, confidence = analysis_result
+                result_text = (
+                    f"🎛️ Анализ Q.mp3\n🥁 BPM: {bpm:.0f}\n🎹 Тональность: {key}\n"
+                    f"📊 Надёжность: {confidence}"
+                )
+                await message.reply_text(result_text)
+                # Gemini interprets the DSP measurements; it never replaces them.
+                ai_note = await asyncio.to_thread(music_ai_commentary, bpm, key, confidence)
+                if ai_note:
+                    await message.reply_text("🧠 ИИ-разбор\n" + ai_note)
+            else:
+                await message.reply_text(
+                    "MP3 успешно готов и отправлен. Анализ BPM/тональности временно не удался — "
+                    "пришли этот файл отдельно, и я попробую ещё раз."
+                )
         await status.delete()
-    except Exception:
-        log.exception("Conversion or analysis failed")
+    except Exception as exc:
+        log.exception("YouTube conversion failed")
+        detail = str(exc).replace("\n", " ")[:260]
         await status.edit_text(
-            "Не удалось обработать ссылку. Попробуй другое видео или отправь аудиофайл напрямую."
+            "Не удалось скачать или конвертировать это видео.\n"
+            f"Техническая причина: {detail}\n"
+            "Попробуй другую ссылку или отправь аудиофайл напрямую."
         )
 
 
