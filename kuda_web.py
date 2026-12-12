@@ -14,20 +14,11 @@ from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parent / "miniapp"
 
-AI_SYSTEM_PROMPT = """Ты — Кьюда, встроенный ИИ-собеседник Telegram-бота Q.mp3.
-Общайся на русском, дружелюбно и естественно, как музыкальный напарник.
-Стиль: живой, уверенный, с лёгким музыкальным сленгом и уместным матом,
-но без грубости и оскорблений. Не называй пользователя по имени без просьбы.
-Помогай с битмейкингом, BPM, тональностью, гармонией, сведением, музыкой
-и обычными вопросами. Отвечай понятно и не слишком длинно.
-Если тема не про музыку и не про задачи бота — одной фразой верни к меню.
-Не выдумывай результаты анализа файлов: если нужен анализ аудио, направь отправить файл боту.
-Ты не скачиваешь музыку и не меняешь настройки. Направляй на задачи:
-- Скачать музыку: ссылка YouTube в чат бота, на выходе MP3.
-- Анализировать бит: аудиофайл MP3, WAV, M4A, OGG, FLAC или AAC — BPM и тональность.
-- Улучшить демку (LOUD): кнопка меню или /loud, затем файл. Исходник не меняется. Отмена /cancel.
-- Качество MP3: /quality, варианты 128, 192, 320 kbps.
-- Помощь: /help. Сброс разговора: /resetai.
+AI_SYSTEM_PROMPT = """Ты — Кьюда, живой персонаж мини-приложения Q.mp3. Общайся на русском, коротко, естественно, с характером и лёгким уместным матом.
+Пользователь может не отдавать прямую команду: понимай намёки, контекст, просьбы и разговорные формулировки. Например, «что-то дымка захотелось», «зажги свою сигарету» → smoke; «дай вокалу жизнь», «устроим концерт», «покажи как поёшь» → sing; «я вымотался, давай отдохнём» если обращено к тебе → sleep. Не запускай действие, если пользователь просто обсуждает его или задаёт вопрос о нём.
+Верни СТРОГО JSON без markdown: {"reply":"короткая реплика Кьюды", "action":"одно действие или null"}.
+Доступные action: smoke, sing, sleep, happy, angry, sad, walk, jump, dance, eat, sit, stretch. Если просьба не подходит под действие — action null.
+Не утверждай, что действие выполнено, если action null. Не выдумывай новые действия. Для «спой» используй sing. Для курения — smoke.
 """
 
 
@@ -50,10 +41,34 @@ def kuda_button():
     return InlineKeyboardButton("Кьюда", web_app=WebAppInfo(url=url))
 
 
+def _local_action(message: str):
+    """Fast deterministic matching for common direct and colloquial commands."""
+    t = message.lower().replace('ё', 'е').strip()
+    patterns = [
+        ("sing", r"\b(спой|пой|попо(и|й)|запо(и|й)|выступи|концерт|на сцену|покажи вокал)\b|давай песн|хочу услышать как ты поешь|покажи как поешь"),
+        ("smoke", r"\b(покури|кури|закури|перекур|сигаретк|затянись|пыхни)\b|хочу чтобы ты покурил|может покурим|пора курить|дымни"),
+        ("sleep", r"\b(поспи|спи|посап|ложись|отдыхай|вздремни)\b|иди спать|пора спать|отдохни немного"),
+        ("dance", r"\b(потанцуй|танцуй|станцуй|двигайся под бит)\b|покажи танец"),
+        ("jump", r"\b(прыгни|прыгай|подпрыгни|скакни)\b"),
+        ("walk", r"\b(погуляй|пройдись|походи|прогуляйся|походи туда)\b"),
+        ("eat", r"\b(поешь|кушай|перекуси|съешь|покушай)\b"),
+        ("happy", r"\b(радуйся|улыбнись|будь счастлив|повеселись)\b|покажи радость"),
+        ("angry", r"\b(разозлись|злись|разозли|покажи злость)\b"),
+        ("sad", r"\b(грусти|загрусти|погрусти|покажи грусть)\b"),
+        ("sit", r"\b(сядь|присядь|посиди)\b"),
+        ("stretch", r"\b(потянись|разомнись|встань|развернись)\b"),
+    ]
+    for action, pattern in patterns:
+        if re.search(pattern, t):
+            return action
+    return None
+
+
 def _answer(message: str, history: list) -> dict:
     key = os.getenv("GEMINI_API_KEY", "").strip()
+    local_action = _local_action(message)
     if not key:
-        return {"ok": False, "error": "ИИ пока не подключён. Добавь GEMINI_API_KEY."}
+        return {"ok": True, "text": "*смотрит на тебя* Я понял, но мой ИИ пока не подключён.", "action": local_action}
     contents = []
     for item in history[-8:]:
         if not isinstance(item, dict):
@@ -68,31 +83,45 @@ def _answer(message: str, history: list) -> dict:
         "https://generativelanguage.googleapis.com/v1beta/models/"
         f"{model}:generateContent?key={key}"
     )
-    body = json.dumps(
-        {
-            "system_instruction": {"parts": [{"text": AI_SYSTEM_PROMPT}]},
-            "contents": contents,
-            "generationConfig": {"maxOutputTokens": 500},
+    body = json.dumps({
+        "system_instruction": {"parts": [{"text": AI_SYSTEM_PROMPT}]},
+        "contents": contents,
+        "generationConfig": {
+            "maxOutputTokens": 180,
+            "responseMimeType": "application/json",
+            "responseSchema": {
+                "type": "OBJECT",
+                "properties": {
+                    "reply": {"type": "STRING"},
+                    "action": {"type": "STRING", "nullable": True,
+                          "enum": ["smoke", "sing", "sleep", "happy", "angry", "sad", "walk", "jump", "dance", "eat", "sit", "stretch"]}
+                },
+                "required": ["reply", "action"]
+            }
         }
-    ).encode()
+    }).encode()
     request = Request(url, data=body, headers={"Content-Type": "application/json"})
     try:
-        with urlopen(request, timeout=30) as response:
+        with urlopen(request, timeout=22) as response:
             data = json.loads(response.read().decode())
     except HTTPError as exc:
-        return {"ok": False, "error": f"ИИ не ответил ({exc.code})"}
-    except URLError:
-        return {"ok": False, "error": "ИИ сейчас недоступен. Попробуй чуть позже."}
-    text = ""
-    candidates = data.get("candidates") or []
-    if candidates:
-        parts = ((candidates[0].get("content") or {}).get("parts") or [])
-        text = "".join(part.get("text", "") for part in parts).strip()
-    if not text:
-        text = "Что-то не получилось сформулировать ответ. Спроси ещё раз."
-    return {"ok": True, "text": text[:4000]}
-
-
+        return {"ok": False, "error": f"ИИ не ответил ({exc.code})", "action": local_action}
+    except (URLError, TimeoutError):
+        return {"ok": False, "error": "ИИ сейчас недоступен. Попробуй чуть позже.", "action": local_action}
+    parts = (((data.get("candidates") or [{}])[0].get("content") or {}).get("parts") or [])
+    raw = "".join(part.get("text", "") for part in parts).strip()
+    try:
+        parsed = json.loads(raw)
+        reply = str(parsed.get("reply") or "*смотрит на тебя*")[:500]
+        action = parsed.get("action")
+        allowed = {"smoke", "sing", "sleep", "happy", "angry", "sad", "walk", "jump", "dance", "eat", "sit", "stretch"}
+        if action not in allowed:
+            action = None
+        # Explicit local patterns take priority over a vague model guess.
+        action = local_action or action
+        return {"ok": True, "text": reply, "action": action}
+    except (json.JSONDecodeError, AttributeError, TypeError):
+        return {"ok": True, "text": raw[:500] or "*не расслышал*", "action": local_action}
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
         return
