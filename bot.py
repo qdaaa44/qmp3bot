@@ -11,11 +11,12 @@ import yt_dlp
 from PIL import Image
 from music_analyzer import analyze_audio
 from mix_enhancer import enhance_loud
+from kuda_web import kuda_button, start_kuda_server, public_url
 from kuda_pet import (
     default_pet_state, apply_time_passed, do_action,
     ask_kuda, get_image_path, update_mood
 )
-from telegram import (InlineKeyboardButton, InlineKeyboardMarkup, Update, MenuButtonWebApp, WebAppInfo)
+from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update, MenuButtonWebApp, WebAppInfo
 from telegram.constants import ChatAction
 from telegram.ext import (
     Application, CallbackQueryHandler, CommandHandler, ContextTypes,
@@ -25,7 +26,6 @@ from telegram.ext import (
 BOT_TOKEN = os.getenv("BOT_TOKEN")
 MAX_FILE_MB = 45
 DEFAULT_BITRATE = "320"
-MINIAPP_URL = os.getenv("MINIAPP_URL", "").strip()
 URL_RE = re.compile(r"https?://[^\s]+", re.IGNORECASE)
 BASE_DIR = Path(__file__).resolve().parent
 COVER_PATH = BASE_DIR / "QMP3_cover.png"
@@ -121,17 +121,34 @@ async def reset_ai_chat(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
 
 
 def main_menu_keyboard():
-    rows = []
-    if MINIAPP_URL:
-        rows.append([InlineKeyboardButton("🧸 Открыть Кьюду", web_app=WebAppInfo(url=MINIAPP_URL))])
-    rows.extend([
+    rows = [
         [InlineKeyboardButton("🎧 Скачать музыку", callback_data="menu:download")],
         [InlineKeyboardButton("🎛️ Анализировать бит", callback_data="menu:analyze")],
         [InlineKeyboardButton("🔥 Улучшить демку (LOUD)", callback_data="menu:loud")],
         [InlineKeyboardButton("⚙️ Качество MP3", callback_data="menu:quality"),
          InlineKeyboardButton("❓ Помощь", callback_data="menu:help")],
-    ])
+    ]
+    button = kuda_button()
+    if button:
+        rows.append([button])
     return InlineKeyboardMarkup(rows)
+
+
+async def setup_miniapp_menu(application: Application) -> None:
+    url = public_url()
+    if not url.startswith("https://"):
+        log.warning("Mini App URL пока не определён; постоянная кнопка меню не настроена.")
+        return
+    try:
+        await application.bot.set_chat_menu_button(
+            menu_button=MenuButtonWebApp(
+                text="Открыть Кьюду",
+                web_app=WebAppInfo(url=url),
+            )
+        )
+        log.info("Telegram Mini App menu button configured: %s", url)
+    except Exception:
+        log.exception("Не удалось настроить постоянную кнопку Mini App")
 
 
 def quality_keyboard():
@@ -528,30 +545,10 @@ async def pet_chat(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 # ==================== конец Кьюды ====================
 
 
-async def setup_bot_menu(application: Application) -> None:
-    """Настраивает постоянную кнопку запуска Telegram Mini App."""
-    if not MINIAPP_URL:
-        log.warning("MINIAPP_URL не задан — кнопка Mini App не будет добавлена.")
-        return
-    if not MINIAPP_URL.startswith("https://"):
-        log.error("MINIAPP_URL должен начинаться с https://")
-        return
-    try:
-        await application.bot.set_chat_menu_button(
-            menu_button=MenuButtonWebApp(
-                text="Открыть Кьюду",
-                web_app=WebAppInfo(url=MINIAPP_URL),
-            )
-        )
-        log.info("Telegram Mini App menu button configured")
-    except Exception:
-        log.exception("Не удалось настроить кнопку Telegram Mini App")
-
-
 def main() -> None:
     if not BOT_TOKEN:
         raise RuntimeError("Не задан BOT_TOKEN. Добавь его в переменные окружения хостинга.")
-    app = Application.builder().token(BOT_TOKEN).post_init(setup_bot_menu).build()
+    app = Application.builder().token(BOT_TOKEN).post_init(setup_miniapp_menu).build()
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("help", help_command))
     app.add_handler(CommandHandler("quality", quality_command))
@@ -567,7 +564,9 @@ def main() -> None:
     app.add_handler(CallbackQueryHandler(menu_callback, pattern=r"^menu:(download|analyze|loud|quality|help|home)$"))
     app.add_handler(MessageHandler(filters.AUDIO | filters.VOICE | filters.Document.ALL, analyze_telegram_audio))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_text))
-    log.info("Q.mp3 bot started")
+    # Запускаем веб-сервер Mini App в том же Railway-сервисе.
+    start_kuda_server()
+    log.info("Q.mp3 bot and Kuda Mini App started")
     app.run_polling(allowed_updates=Update.ALL_TYPES)
 
 
