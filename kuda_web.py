@@ -6,6 +6,7 @@ start_kuda_server() один раз в main() и kuda_button() в клавиат
 
 import json
 import os
+import re
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -67,8 +68,26 @@ def _local_action(message: str):
 def _answer(message: str, history: list) -> dict:
     key = os.getenv("GEMINI_API_KEY", "").strip()
     local_action = _local_action(message)
+    # Прямые и известные разговорные команды выполняем локально: они не
+    # должны зависеть от доступности Gemini или корректности названия модели.
+    if local_action:
+        direct_replies = {
+            "sing": "*Кьюда ухмыляется и выходит к микрофону.* Сейчас будет концерт.",
+            "smoke": "*Кьюда прикуривает и довольно пыхтит.*",
+            "sleep": "*Кьюда устраивается поудобнее и закрывает глаза.*",
+            "dance": "*Кьюда ловит ритм и начинает танцевать.*",
+            "jump": "*Кьюда подпрыгивает!*",
+            "walk": "*Кьюда отправляется прогуляться.*",
+            "eat": "*Кьюда принимается что-то жевать.*",
+            "happy": "*Кьюда довольно подпрыгивает от радости.*",
+            "angry": "*Кьюда сердито фыркает.*",
+            "sad": "*Кьюда опускает голову и грустит.*",
+            "sit": "*Кьюда усаживается поудобнее.*",
+            "stretch": "*Кьюда сладко потягивается.*",
+        }
+        return {"ok": True, "text": direct_replies.get(local_action, "*Кьюда реагирует.*"), "action": local_action}
     if not key:
-        return {"ok": True, "text": "*смотрит на тебя* Я понял, но мой ИИ пока не подключён.", "action": local_action}
+        return {"ok": True, "text": "*смотрит на тебя* Я пока не подключён к ИИ, но прямые действия уже понимаю.", "action": None}
     contents = []
     for item in history[-8:]:
         if not isinstance(item, dict):
@@ -78,7 +97,7 @@ def _answer(message: str, history: list) -> dict:
         if text:
             contents.append({"role": role, "parts": [{"text": text}]})
     contents.append({"role": "user", "parts": [{"text": message}]})
-    model = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
+    model = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
     url = (
         "https://generativelanguage.googleapis.com/v1beta/models/"
         f"{model}:generateContent?key={key}"
@@ -163,7 +182,11 @@ class Handler(BaseHTTPRequestHandler):
             self._send(400, "empty", "text/plain; charset=utf-8")
             return
         history = payload.get("history") if isinstance(payload.get("history"), list) else []
-        result = _answer(message, history)
+        try:
+            result = _answer(message, history)
+        except Exception as exc:
+            # Keep the Mini App responsive and return a readable diagnostic.
+            result = {"ok": False, "error": f"Ошибка обработки сообщения: {type(exc).__name__}", "action": None}
         self._send(200, json.dumps(result, ensure_ascii=False), "application/json; charset=utf-8")
 
 
