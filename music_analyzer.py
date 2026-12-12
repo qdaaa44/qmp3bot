@@ -1,208 +1,161 @@
-"""Hybrid fast/precision BPM and musical-key analysis for Q.mp3.
+"""Q.mp3 multi-method BPM/key analyzer.
 
-Keeps the public analyze_audio(path) -> (bpm, key, confidence) API used by bot.py.
-DSP estimates the measurements; the language model only interprets them.
+DSP creates measured tempo hypotheses. Gemini may adjudicate only between
+those hypotheses after listening to the audio; it cannot invent a BPM.
+Public analyze_audio() signature remains backward compatible.
 """
 from __future__ import annotations
-
 import subprocess
 from pathlib import Path
-
-import librosa
 import numpy as np
+import librosa
 
 KEY_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
-MAJOR_PROFILE = np.array([6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88])
-MINOR_PROFILE = np.array([6.33, 2.68, 3.52, 5.38, 2.60, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17])
-TEMPERLEY_MAJOR = np.array([5.0, 2.0, 3.5, 2.0, 4.5, 4.0, 2.0, 4.5, 2.0, 3.5, 1.5, 2.5])
-TEMPERLEY_MINOR = np.array([5.0, 2.5, 3.5, 4.5, 2.5, 3.5, 2.0, 4.0, 3.0, 3.5, 2.0, 3.5])
+MAJOR = np.array([6.35,2.23,3.48,2.33,4.38,4.09,2.52,5.19,2.39,3.66,2.29,2.88])
+MINOR = np.array([6.33,2.68,3.52,5.38,2.60,3.53,2.54,4.75,3.98,2.69,3.34,3.17])
+TEMPERLEY_MAJOR = np.array([5,2,3.5,2,4.5,4,2,4.5,2,3.5,1.5,2.5])
+TEMPERLEY_MINOR = np.array([5,2.5,3.5,4.5,2.5,3.5,2,4,3,3.5,2,3.5])
 SR = 22050
 TEMPO_SR = 11025
+HOP = 256
 
 
-def _normalise_chroma(chroma: np.ndarray) -> np.ndarray:
-    v = np.asarray(chroma, dtype=np.float64).reshape(12)
-    v = np.nan_to_num(v, nan=0.0, posinf=0.0, neginf=0.0)
-    v -= np.mean(v)
-    scale = np.std(v)
-    return v / scale if scale > 1e-8 else np.zeros(12, dtype=np.float64)
+def _norm(v):
+    v = np.asarray(v, dtype=np.float64).reshape(12)
+    v = np.nan_to_num(v); v -= v.mean(); s = v.std()
+    return v / s if s > 1e-8 else np.zeros(12)
 
 
-def _profile_scores(chroma_vector: np.ndarray) -> dict[tuple[str, str], float]:
-    scores: dict[tuple[str, str], float] = {}
-    for i, name in enumerate(KEY_NAMES):
-        for mode, p1, p2 in (("major", MAJOR_PROFILE, TEMPERLEY_MAJOR),
-                             ("minor", MINOR_PROFILE, TEMPERLEY_MINOR)):
-            a = _normalise_chroma(np.roll(p1, i))
-            b = _normalise_chroma(np.roll(p2, i))
-            scores[(name, mode)] = float((np.dot(chroma_vector, a) + np.dot(chroma_vector, b)) / 24.0)
-    return scores
-
-
-def _key_excerpt(y: np.ndarray, sr: int, max_seconds: float = 75.0) -> np.ndarray:
-    """Take three evenly spaced sections; avoid letting a long track slow key analysis."""
-    max_samples = int(max_seconds * sr)
-    if len(y) <= max_samples:
-        return y
-    chunk = max_samples // 3
-    starts = np.linspace(0, max(0, len(y) - chunk), 3, dtype=int)
-    return np.concatenate([y[s:s + chunk] for s in starts])
-
-
-def _estimate_key(y: np.ndarray, sr: int) -> tuple[str, str]:
-    excerpt = _key_excerpt(y, sr)
-    # Separate harmonic content from drums/transients before chroma analysis.
-    harmonic, _ = librosa.effects.hpss(excerpt)
+def _key_estimate(y):
+    # Use three separated excerpts so a long intro/outro cannot dominate.
+    max_len = 65 * SR
+    if len(y) > max_len:
+        part = max_len // 3
+        starts = np.linspace(0, len(y)-part, 3, dtype=int)
+        y = np.concatenate([y[s:s+part] for s in starts])
+    harmonic, _ = librosa.effects.hpss(y)
     if np.max(np.abs(harmonic)) < 1e-5:
-        raise ValueError("В записи недостаточно выраженной гармонической составляющей.")
-    tuning = librosa.estimate_tuning(y=harmonic, sr=sr)
+        return "не определена", "низкая — мало гармонической информации"
+    tuning = librosa.estimate_tuning(y=harmonic, sr=SR)
     reps = [
-        librosa.feature.chroma_cqt(y=harmonic, sr=sr, tuning=tuning,
-            fmin=librosa.note_to_hz("C2"), n_octaves=6, hop_length=1024),
-        librosa.feature.chroma_cqt(y=harmonic, sr=sr, tuning=tuning,
-            fmin=librosa.note_to_hz("C3"), n_octaves=5, hop_length=1024),
-        librosa.feature.chroma_stft(y=harmonic, sr=sr, tuning=tuning, hop_length=1024),
+        librosa.feature.chroma_cqt(y=harmonic, sr=SR, tuning=tuning, fmin=librosa.note_to_hz("C2"), n_octaves=6, hop_length=1024),
+        librosa.feature.chroma_cqt(y=harmonic, sr=SR, tuning=tuning, fmin=librosa.note_to_hz("C3"), n_octaves=5, hop_length=1024),
+        librosa.feature.chroma_stft(y=harmonic, sr=SR, tuning=tuning, hop_length=1024),
     ]
-    duration = len(harmonic) / sr
-    frame_rate = reps[0].shape[1] / max(duration, 1e-9)
-    # Score overlapping 20-second windows, not just one average over the whole song.
-    window_frames = max(1, int(20.0 * frame_rate))
-    hop_frames = max(1, window_frames // 2)
-    starts = list(range(0, max(1, reps[0].shape[1] - window_frames + 1), hop_frames))
-    last = max(0, reps[0].shape[1] - window_frames)
-    if not starts or starts[-1] != last:
-        starts.append(last)
-
-    keys = [(n, m) for n in KEY_NAMES for m in ("major", "minor")]
-    method_winners: list[tuple[str, str]] = []
-    section_winners: list[tuple[str, str]] = []
-    all_scores: dict[tuple[str, str], list[float]] = {k: [] for k in keys}
+    keys = [(n,m) for n in KEY_NAMES for m in ("major","minor")]
+    all_scores = {k: [] for k in keys}; winners=[]
     for chroma in reps:
-        local_scores = {k: [] for k in keys}
-        for start in starts:
-            section = chroma[:, start:min(chroma.shape[1], start + window_frames)]
-            vector = _normalise_chroma(np.mean(section, axis=1))
-            scores = _profile_scores(vector)
-            winner = max(scores, key=scores.get)
-            section_winners.append(winner)
-            for key, value in scores.items():
-                local_scores[key].append(value)
-                all_scores[key].append(value)
-        method_scores = {k: float(np.median(v)) for k, v in local_scores.items()}
-        method_winners.append(max(method_scores, key=method_scores.get))
-
-    aggregate = {k: float(np.median(v)) for k, v in all_scores.items()}
-    ranked = sorted(aggregate.items(), key=lambda item: item[1], reverse=True)
-    best, top = ranked[0]
-    margin = top - ranked[1][1]
-    method_agreement = sum(k == best for k in method_winners) / len(method_winners)
-    section_agreement = sum(k == best for k in section_winners) / len(section_winners)
-    if margin >= 0.075 and method_agreement >= 2 / 3 and section_agreement >= 0.60:
-        confidence = "высокая — методы и фрагменты совпали"
-    elif margin >= 0.035 and method_agreement >= 1 / 3 and section_agreement >= 0.35:
-        confidence = "средняя — возможна соседняя тональность или смена гармонии"
-    else:
-        confidence = "низкая — гармония неоднозначна, результат требует проверки"
-    return f"{best[0]} {best[1]}", confidence
+        # 15-second overlapping windows
+        win = max(1, int(15 * chroma.shape[1] / max(len(harmonic)/SR, 1e-6)))
+        starts = list(range(0, max(1, chroma.shape[1]-win+1), max(1,win//2)))
+        starts.append(max(0,chroma.shape[1]-win))
+        local={k:[] for k in keys}
+        for s in sorted(set(starts)):
+            v=_norm(np.mean(chroma[:,s:min(chroma.shape[1],s+win)],axis=1))
+            scores={}
+            for i,n in enumerate(KEY_NAMES):
+                scores[(n,"major")] = (np.dot(v,_norm(np.roll(MAJOR,i)))+np.dot(v,_norm(np.roll(TEMPERLEY_MAJOR,i))))/24
+                scores[(n,"minor")] = (np.dot(v,_norm(np.roll(MINOR,i)))+np.dot(v,_norm(np.roll(TEMPERLEY_MINOR,i))))/24
+            for k,val in scores.items(): local[k].append(float(val)); all_scores[k].append(float(val))
+        winners.append(max(((k,float(np.median(v))) for k,v in local.items()),key=lambda x:x[1])[0])
+    agg={k:float(np.median(v)) for k,v in all_scores.items()}
+    ranked=sorted(agg.items(),key=lambda x:x[1],reverse=True); best,score=ranked[0]
+    margin=score-ranked[1][1]; agree=sum(k==best for k in winners)/len(winners)
+    conf="высокая" if margin>=.075 and agree>=.67 else "средняя" if margin>=.035 and agree>=.33 else "низкая — гармония неоднозначна"
+    return f"{best[0]} {best[1]}", conf
 
 
-def _tempo_candidates(onset_env: np.ndarray, sr: int, hop: int) -> list[tuple[float, float, str]]:
-    candidates: list[tuple[float, float, str]] = []
-    try:
-        tempo, beats = librosa.beat.beat_track(onset_envelope=onset_env, sr=sr,
-            hop_length=hop, units="frames", trim=False)
-        value = float(np.asarray(tempo).reshape(-1)[0])
-        if 35 <= value <= 250:
-            strength = min(1.0, len(beats) / max(8.0, len(onset_env) / 20.0))
-            candidates.append((value, strength, "beat_track"))
-    except Exception:
-        pass
-    try:
-        ac = librosa.autocorrelate(onset_env.astype(np.float32), max_size=min(len(onset_env) - 1, 1600))
-        frame_rate = sr / hop
-        lo = max(1, int(round(frame_rate * 60 / 250)))
-        hi = min(len(ac) - 1, int(round(frame_rate * 60 / 35)))
-        if hi > lo:
-            region = ac[lo:hi + 1]
-            peaks = librosa.util.localmax(region)
-            indices = np.flatnonzero(peaks) + lo
-            if not len(indices):
-                indices = np.array([int(np.argmax(region)) + lo])
-            for idx in sorted(indices, key=lambda i: ac[i], reverse=True)[:5]:
-                bpm = 60.0 * frame_rate / idx
-                strength = float(ac[idx] / max(ac[0], 1e-9))
-                if 35 <= bpm <= 250:
-                    candidates.append((bpm, strength, "autocorrelation"))
-    except Exception:
-        pass
-    # Tempogram adds a third independent vote for tracks with syncopated drums.
-    try:
-        tempogram = librosa.feature.tempogram(onset_envelope=onset_env, sr=sr, hop_length=hop)
-        median_ac = np.median(tempogram, axis=1)
-        frame_rate = sr / hop
-        lo = max(1, int(round(frame_rate * 60 / 250)))
-        hi = min(len(median_ac) - 1, int(round(frame_rate * 60 / 35)))
-        if hi > lo:
-            lag = int(np.argmax(median_ac[lo:hi + 1]) + lo)
-            bpm = 60.0 * frame_rate / lag
-            strength = float(median_ac[lag] / max(np.max(median_ac), 1e-9))
-            if 35 <= bpm <= 250:
-                candidates.append((bpm, strength, "tempogram"))
-    except Exception:
-        pass
-    return candidates
+def _extract_peaks(env, sr, hop, method, max_peaks=8):
+    if len(env) < 10 or float(np.max(env)) <= 1e-9: return []
+    ac = librosa.autocorrelate(env.astype(np.float32), max_size=min(len(env)-1, 1800))
+    fps=sr/hop; lo=max(1,int(round(fps*60/240))); hi=min(len(ac)-1,int(round(fps*60/45)))
+    if hi<=lo: return []
+    region=ac[lo:hi+1]; loc=librosa.util.localmax(region); inds=np.flatnonzero(loc)+lo
+    if not len(inds): inds=np.array([int(np.argmax(region))+lo])
+    inds=sorted(inds,key=lambda i:float(ac[i]),reverse=True)[:max_peaks]
+    out=[]
+    for idx in inds:
+        bpm=60*fps/idx
+        strength=float(ac[idx]/max(float(ac[0]),1e-9))
+        if 45<=bpm<=240: out.append({"bpm":float(bpm),"strength":strength,"method":method})
+    return out
 
 
-def _choose_tempo(candidates: list[tuple[float, float, str]]) -> tuple[float, str]:
-    if not candidates:
-        raise ValueError("Не удалось надёжно определить темп.")
-    raw = [(b, max(0.05, min(1.0, s)), m) for b, s, m in candidates]
-    hypotheses = [b * f for b, _, _ in raw for f in (0.5, 1.0, 2.0) if 55 <= b * f <= 200]
-    if not hypotheses:
-        hypotheses = [b for b, _, _ in raw]
-    best_bpm, best_score = hypotheses[0], -1.0
+def _tempo_analysis(y):
+    # Tempo is measured from full mix and percussive stem, and from several
+    # time windows. This reduces errors from intros, drops and melodic loops.
+    y2=librosa.resample(y,orig_sr=SR,target_sr=TEMPO_SR)
+    _, percussive=librosa.effects.hpss(y2)
+    signals=[("full",y2),("percussive",percussive)]
+    candidates=[]
+    for label,sig in signals:
+        duration=len(sig)/TEMPO_SR
+        sections=[sig]
+        if duration>24:
+            width=min(24.0,duration/2)
+            for start in (max(0,duration*.15),max(0,duration*.55)):
+                a=int(start*TEMPO_SR); b=min(len(sig),a+int(width*TEMPO_SR))
+                if b-a>TEMPO_SR*8: sections.append(sig[a:b])
+        for si,section in enumerate(sections):
+            env=librosa.onset.onset_strength(y=section,sr=TEMPO_SR,hop_length=HOP,aggregate=np.mean)
+            tag=f"{label}_part{si+1}"
+            candidates.extend(_extract_peaks(env,TEMPO_SR,HOP,"autocorr_"+tag))
+            try:
+                tempo,beats=librosa.beat.beat_track(onset_envelope=env,sr=TEMPO_SR,hop_length=HOP,trim=False,units="time")
+                val=float(np.asarray(tempo).reshape(-1)[0])
+                if 45<=val<=240:
+                    candidates.append({"bpm":val,"strength":min(1.0,len(beats)/12),"method":"beat_track_"+tag})
+            except Exception: pass
+            try:
+                plp=librosa.beat.plp(onset_envelope=env,sr=TEMPO_SR,hop_length=HOP)
+                candidates.extend(_extract_peaks(plp,TEMPO_SR,HOP,"plp_"+tag,max_peaks=4))
+            except Exception: pass
+    if not candidates: raise ValueError("Не удалось выделить устойчивую ритмическую сетку.")
+    # Cluster direct BPMs on a log scale; separately expose half/double-time
+    # interpretations. Never average 70 and 140 into a meaningless 105.
+    hypotheses=[]
+    for c in candidates:
+        for factor in (.5,1,2):
+            h=c["bpm"]*factor
+            if 55<=h<=200: hypotheses.append(h)
+    scored=[]
     for h in hypotheses:
-        votes = 0.0
-        for bpm, strength, method in raw:
-            distance = min(abs(60 * np.log2((bpm * f) / h)) for f in (0.5, 1.0, 2.0))
-            votes += strength * np.exp(-0.5 * (distance / 2.5) ** 2)
-            if method == "beat_track":
-                direct = abs(60 * np.log2(bpm / h))
-                votes += 0.35 * strength * np.exp(-0.5 * (direct / 2.0) ** 2)
-        if votes > best_score:
-            best_bpm, best_score = h, votes
-    close = [h for h in hypotheses if abs(h - best_bpm) < 1.0]
-    chosen = float(np.clip(np.median(close) if close else best_bpm, 55, 200))
-    spread = np.median([min(abs(60 * np.log2((b * f) / chosen)) for f in (0.5, 1, 2))
-                        for b, _, _ in raw])
-    methods = len({m for _, _, m in raw})
-    if methods >= 2 and spread < 1.5:
-        confidence = "высокая — независимые методы согласны"
-    elif spread < 3.5:
-        confidence = "средняя — возможен темп в 2 раза выше/ниже"
-    else:
-        confidence = "низкая — ритм неоднозначен"
-    return chosen, confidence
+        vote=0.0; direct=0
+        for c in candidates:
+            d=min(abs(60*np.log2((c["bpm"]*f)/h)) for f in (.5,1,2))
+            w=max(.08,min(1.0,c["strength"]))
+            vote += w*np.exp(-.5*(d/2.0)**2)
+            if abs(60*np.log2(c["bpm"]/h))<1.5: direct+=1
+        scored.append((vote+direct*.015,h,direct))
+    scored.sort(reverse=True)
+    # Deduplicate near-identical hypotheses and keep top 3 for Gemini.
+    ranked=[]
+    for score,h,direct in scored:
+        if all(abs(60*np.log2(h/x["bpm"]))>1.5 for x in ranked):
+            ranked.append({"bpm":round(float(h),2),"score":round(float(score),3),"direct_votes":int(direct)})
+        if len(ranked)==3: break
+    best=ranked[0]["bpm"]
+    spread=float(np.median([min(abs(60*np.log2((c["bpm"]*f)/best)) for f in (.5,1,2)) for c in candidates]))
+    methods=len({c["method"].split("_")[0] for c in candidates})
+    conf="высокая — методы и фрагменты согласны" if spread<1.5 and methods>=3 else "средняя — возможен half-time/double-time" if spread<3.5 else "низкая — ритм неоднозначен"
+    return best,conf,ranked,candidates
 
 
-def analyze_audio(audio_path: str) -> tuple[float, str, str]:
-    """Analyze audio and return (BPM, key, confidence text)."""
-    wav_path = str(Path(audio_path).with_suffix(".analysis.wav"))
+def analyze_audio_detailed(audio_path: str) -> dict:
+    wav=Path(audio_path).with_suffix(".qmp3_analysis.wav")
     try:
-        subprocess.run(["ffmpeg", "-y", "-i", audio_path, "-vn", "-ac", "1", "-ar", str(SR), wav_path],
-            check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=120)
-        y, sr = librosa.load(wav_path, sr=SR, mono=True)
-        if len(y) < sr * 8:
-            raise ValueError("Аудио слишком короткое для анализа (нужно хотя бы 8 секунд).")
-        y, _ = librosa.effects.trim(y, top_db=45)
-        if len(y) < sr * 8:
-            raise ValueError("После удаления тишины осталось слишком мало аудио для анализа.")
-        # Tempo runs on a half-rate copy for speed; key analysis uses harmonic sections.
-        y_tempo = librosa.resample(y, orig_sr=sr, target_sr=TEMPO_SR)
-        hop = 256
-        onset = librosa.onset.onset_strength(y=y_tempo, sr=TEMPO_SR, hop_length=hop, aggregate=np.mean)
-        bpm, bpm_conf = _choose_tempo(_tempo_candidates(onset, TEMPO_SR, hop))
-        key, key_conf = _estimate_key(y, sr)
-        return bpm, key, f"BPM: {bpm_conf}; тональность: {key_conf}"
-    finally:
-        Path(wav_path).unlink(missing_ok=True)
+        subprocess.run(["ffmpeg","-y","-i",str(audio_path),"-vn","-ac","1","-ar",str(SR),str(wav)],check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=120)
+        y,_=librosa.load(str(wav),sr=SR,mono=True)
+        if len(y)<SR*8: raise ValueError("Нужно хотя бы 8 секунд аудио для надёжного анализа.")
+        y,_=librosa.effects.trim(y,top_db=45)
+        if len(y)<SR*8: raise ValueError("После удаления тишины осталось слишком мало аудио.")
+        bpm,bpm_conf,ranked,candidates=_tempo_analysis(y)
+        key,key_conf=_key_estimate(y)
+        return {"bpm":float(bpm),"key":key,"bpm_confidence":bpm_conf,"key_confidence":key_conf,"tempo_hypotheses":ranked,"candidate_count":len(candidates)}
+    finally: wav.unlink(missing_ok=True)
+
+
+def analyze_audio(audio_path: str):
+    """Backward-compatible API: (BPM, key, confidence)."""
+    d=analyze_audio_detailed(audio_path)
+    return d["bpm"],d["key"],f"BPM: {d['bpm_confidence']}; тональность: {d['key_confidence']}"

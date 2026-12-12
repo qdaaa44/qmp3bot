@@ -9,7 +9,8 @@ from urllib.parse import urlparse
 
 import yt_dlp
 from PIL import Image
-from music_analyzer import analyze_audio
+from music_analyzer import analyze_audio_detailed
+from tempo_ai import ai_review_tempo
 from mix_enhancer import enhance_loud
 from kuda_web import kuda_button, start_kuda_server, public_url
 from kuda_pet import (
@@ -395,13 +396,18 @@ async def analyze_telegram_audio(update: Update, context: ContextTypes.DEFAULT_T
             tg_file = await context.bot.get_file(media.file_id)
             await tg_file.download_to_drive(custom_path=local_path)
             await status.edit_text("Файл получен. Быстро анализирую BPM и тональность… ⚡")
-            bpm, key, confidence = await asyncio.to_thread(analyze_audio, local_path)
+            analysis = await asyncio.to_thread(analyze_audio_detailed, local_path)
+            ai_result = await asyncio.to_thread(ai_review_tempo, local_path, analysis)
+        bpm = ai_result["bpm"]
         await status.edit_text(
             f"🎛️ Анализ Q.mp3 завершён\n\n"
-            f"🥁 BPM: {bpm:.0f}\n"
-            f"🎹 Тональность: {key}\n"
-            f"📊 Оценка: {confidence}\n\n"
-            "Тональность оценивается несколькими методами. Если уверенность низкая, в бите может не хватать однозначной гармонии."
+            f"🥁 BPM: {bpm:.1f}\n"
+            f"🎹 Тональность: {analysis['key']}\n"
+            f"🧠 Контроль: {ai_result.get('source', 'DSP')}\n"
+            f"📊 Оценка: BPM — {analysis['bpm_confidence']}; ИИ — {ai_result.get('confidence', '—')}; "
+            f"тональность — {analysis['key_confidence']}\n"
+            f"💬 {ai_result.get('note', '')}\n\n"
+            "ИИ выбирает только среди вариантов, измеренных анализатором. При неоднозначном груве результат может требовать проверки."
         )
     except Exception:
         log.exception("Audio analysis failed")
@@ -431,9 +437,14 @@ async def handle_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
                 download_mp3, url, folder, bitrate
             )
             await status.edit_text("MP3 готов. Быстро определяю BPM и тональность… ⚡")
-            bpm, key, confidence = await asyncio.to_thread(analyze_audio, path)
+            analysis = await asyncio.to_thread(analyze_audio_detailed, path)
+            ai_result = await asyncio.to_thread(ai_review_tempo, path, analysis)
+            bpm = ai_result["bpm"]
             await message.reply_text(
-                f"🎛️ Анализ бита\n🥁 BPM: {bpm:.0f}\n🎹 Тональность: {key}\n📊 Надёжность: {confidence}"
+                f"🎛️ Анализ бита\n🥁 BPM: {bpm:.1f}\n🎹 Тональность: {analysis['key']}\n"
+                f"🧠 Контроль: {ai_result.get('source', 'DSP')}\n"
+                f"📊 Надёжность: BPM — {analysis['bpm_confidence']}; ИИ — {ai_result.get('confidence', '—')}; "
+                f"тональность — {analysis['key_confidence']}\n💬 {ai_result.get('note', '')}"
             )
             with open(path, "rb") as audio:
                 if thumbnail_path:
