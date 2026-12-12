@@ -15,7 +15,7 @@ from kuda_pet import (
     default_pet_state, apply_time_passed, do_action,
     ask_kuda, get_image_path, update_mood
 )
-from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
+from telegram import (InlineKeyboardButton, InlineKeyboardMarkup, Update, MenuButtonWebApp, WebAppInfo)
 from telegram.constants import ChatAction
 from telegram.ext import (
     Application, CallbackQueryHandler, CommandHandler, ContextTypes,
@@ -25,6 +25,7 @@ from telegram.ext import (
 BOT_TOKEN = os.getenv("BOT_TOKEN")
 MAX_FILE_MB = 45
 DEFAULT_BITRATE = "320"
+MINIAPP_URL = os.getenv("MINIAPP_URL", "").strip()
 URL_RE = re.compile(r"https?://[^\s]+", re.IGNORECASE)
 BASE_DIR = Path(__file__).resolve().parent
 COVER_PATH = BASE_DIR / "QMP3_cover.png"
@@ -120,13 +121,17 @@ async def reset_ai_chat(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
 
 
 def main_menu_keyboard():
-    return InlineKeyboardMarkup([
+    rows = []
+    if MINIAPP_URL:
+        rows.append([InlineKeyboardButton("🧸 Открыть Кьюду", web_app=WebAppInfo(url=MINIAPP_URL))])
+    rows.extend([
         [InlineKeyboardButton("🎧 Скачать музыку", callback_data="menu:download")],
         [InlineKeyboardButton("🎛️ Анализировать бит", callback_data="menu:analyze")],
         [InlineKeyboardButton("🔥 Улучшить демку (LOUD)", callback_data="menu:loud")],
         [InlineKeyboardButton("⚙️ Качество MP3", callback_data="menu:quality"),
          InlineKeyboardButton("❓ Помощь", callback_data="menu:help")],
     ])
+    return InlineKeyboardMarkup(rows)
 
 
 def quality_keyboard():
@@ -523,10 +528,30 @@ async def pet_chat(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 # ==================== конец Кьюды ====================
 
 
+async def setup_bot_menu(application: Application) -> None:
+    """Настраивает постоянную кнопку запуска Telegram Mini App."""
+    if not MINIAPP_URL:
+        log.warning("MINIAPP_URL не задан — кнопка Mini App не будет добавлена.")
+        return
+    if not MINIAPP_URL.startswith("https://"):
+        log.error("MINIAPP_URL должен начинаться с https://")
+        return
+    try:
+        await application.bot.set_chat_menu_button(
+            menu_button=MenuButtonWebApp(
+                text="Открыть Кьюду",
+                web_app=WebAppInfo(url=MINIAPP_URL),
+            )
+        )
+        log.info("Telegram Mini App menu button configured")
+    except Exception:
+        log.exception("Не удалось настроить кнопку Telegram Mini App")
+
+
 def main() -> None:
     if not BOT_TOKEN:
         raise RuntimeError("Не задан BOT_TOKEN. Добавь его в переменные окружения хостинга.")
-    app = Application.builder().token(BOT_TOKEN).build()
+    app = Application.builder().token(BOT_TOKEN).post_init(setup_bot_menu).build()
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("help", help_command))
     app.add_handler(CommandHandler("quality", quality_command))
