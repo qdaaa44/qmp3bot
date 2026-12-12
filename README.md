@@ -1,20 +1,53 @@
-# Q.mp3 Telegram bot
+# Кьюда для бота Q.mp3
 
-Telegram bot that downloads audio from YouTube as MP3 and analyzes BPM/key of uploaded audio.
+Это не отдельное приложение. Это папка, которую кладёшь в тот же репозиторий, откуда Railway уже запускает бота. Старые команды не заменяются.
 
-## Run locally
+## Что положить в репозиторий
 
-1. Install Python 3.12+ and FFmpeg.
-2. Install dependencies: `pip install -r requirements.txt`
-3. Set `BOT_TOKEN` from BotFather as an environment variable.
-4. Start: `python bot.py`
+Рядом с `bot.py`:
 
-## Analysis engine
+- `kuda_web.py`
+- папка `miniapp/` (страница и картинки)
 
-`music_analyzer.py` is a separate analysis module. It combines beat tracking, onset autocorrelation and tempogram-based tempo estimates, and uses multiple chroma representations/key profiles for musical-key estimation. It reports uncertainty when methods disagree; no audio algorithm can guarantee 100% accuracy for every recording.
+## Что добавить в bot.py
 
-## Docker deployment
+В начало файла, к остальным импортам:
 
-The Dockerfile installs FFmpeg and dependencies. Set `BOT_TOKEN` in the hosting provider's environment variables and deploy as a continuously running worker.
+```python
+from kuda_web import kuda_button, start_kuda_server
+```
 
-Use only audio you own or are authorized to download.
+В `main_menu_keyboard()` добавь кнопку, не удаляя существующие:
+
+```python
+def main_menu_keyboard():
+    rows = [
+        [InlineKeyboardButton("🎧 Скачать музыку", callback_data="menu:download")],
+        [InlineKeyboardButton("🎛️ Анализировать бит", callback_data="menu:analyze")],
+        [InlineKeyboardButton("🔥 Улучшить демку (LOUD)", callback_data="menu:loud")],
+        [InlineKeyboardButton("⚙️ Качество MP3", callback_data="menu:quality"),
+         InlineKeyboardButton("❓ Помощь", callback_data="menu:help")],
+    ]
+    button = kuda_button()
+    if button:
+        rows.append([button])
+    return InlineKeyboardMarkup(rows)
+```
+
+В `main()`, до `app.run_polling(...)`:
+
+```python
+start_kuda_server()
+```
+
+Больше ничего в обработчиках менять не нужно. `/start`, `/help`, `/quality`, `/loud`, `/cancel`, `/resetai`, ссылки YouTube и анализ файлов остаются как были.
+
+## После пуша в GitHub
+
+Railway должен отдать наружу тот же сервис по HTTPS. Если домен сам не подставился, в Variables добавь:
+
+`MINIAPP_URL` = публичный https-адрес сервиса, со слэшем на конце не обязательно.
+
+`GEMINI_API_KEY` уже должен стоять: Кьюда говорит через него и тем же смыслом, что ИИ бота. Темы те же: биты, BPM, тональность, сведение, меню бота. Файлы и ссылки он не обрабатывает сам, а отправляет в эти задачи.
+
+В боте появится кнопка «Кьюда». Она открывает питомца внутри Telegram.
