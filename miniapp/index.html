@@ -42,6 +42,28 @@
   .pet.sleep { animation: doze 4.8s ease-in-out infinite; }
   .pet.jump { animation: hop .58s ease; }
   .pet.eat { animation: chew .7s ease-in-out infinite; }
+  .food-item, .drink-item { position:absolute; z-index:3; left:53%; bottom:22%; width:3.25rem; height:3.25rem; opacity:0; transform:translate(1.2rem,1rem) scale(.55); pointer-events:none; filter:drop-shadow(0 3px 3px #0008); transition:opacity .25s ease, transform .55s cubic-bezier(.2,.8,.2,1); }
+  .food-item img, .drink-item img { display:block; width:100%; height:100%; object-fit:contain; }
+  .food-item.visible { opacity:1; transform:translate(0,0) scale(1); animation:food-bob .9s ease-in-out infinite; }
+  .food-item.to-mouth { transform:translate(-1.5rem,-3.3rem) scale(.92) rotate(-8deg); }
+  .food-item.bite { transform:translate(-1.5rem,-3.3rem) scale(var(--bite-scale,.82)) rotate(-8deg); }
+  .food-item.gone { opacity:0; transform:translate(-1.5rem,-3.3rem) scale(.15); }
+  .drink-item.visible { opacity:1; transform:translate(0,0) scale(1); }
+  .drink-item.to-mouth { transform:translate(-1.45rem,-3.1rem) rotate(-18deg) scale(1.04); }
+  .drink-item.sip { animation:sip .48s ease-in-out infinite alternate; }
+  .need-panel { display:grid; grid-template-columns:repeat(3,1fr); gap:.45rem; margin-top:.65rem; }
+  .need { background:#211c18; border:1px solid #3a322c; border-radius:.8rem; padding:.45rem .55rem; font-size:.72rem; color:#b9aa9b; }
+  .need strong { display:block; color:#f3ead8; font-size:.78rem; margin-bottom:.25rem; }
+  .meter { height:5px; background:#443a32; border-radius:9px; overflow:hidden; }
+  .meter i { display:block; height:100%; width:50%; background:#d89a61; border-radius:9px; transition:width .4s; }
+  .activity { min-height:1.2rem; color:#d5a77f; font-size:.75rem; margin:.4rem .1rem 0; }
+  .care-actions { display:grid; grid-template-columns:1fr 1fr; gap:.5rem; margin-top:.5rem; }
+  .care-actions button { text-align:center; background:#332820; border:1px solid #554132; }
+  .pet.eat { transform-origin: center bottom; }
+  .pet.eat img { animation: nibble .34s ease-in-out infinite; transform-origin: 50% 62%; }
+  @keyframes nibble { 50% { transform:scaleY(.965) rotate(1deg); } }
+  @keyframes food-bob { 50% { translate:0 -4px; } }
+  @keyframes sip { to { transform:translate(-1.45rem,-3.1rem) rotate(-25deg) scale(1.04); } }
   @keyframes breathe {
     50% { transform: translateX(-50%) scaleX(var(--face,1)) scale(1.02,.98); }
   }
@@ -85,8 +107,20 @@
   <div class="stage" id="stage">
     <img class="room-background" id="roomBackground" src="pet/room.png" alt="" draggable="false">
     <div class="pet idle" id="pet" style="left:48%" role="button" tabindex="0" aria-label="Погладить Кьюду"><img id="sprite" alt="" draggable="false" src="pet/idle.png"></div>
+    <div class="food-item" id="foodItem" aria-hidden="true"><img src="pet/burger.png" alt=""></div>
+    <div class="drink-item" id="drinkItem" aria-hidden="true"><img src="pet/drink.png" alt=""></div>
   </div>
   <p class="line" id="line">Я из бота Q.mp3. Биты, BPM, сведение и задачи меню.</p>
+  <div class="need-panel" aria-label="Состояние Кьюды">
+    <div class="need"><strong>🍔 Голод <span id="hungerValue">20</span>%</strong><div class="meter"><i id="hungerMeter"></i></div></div>
+    <div class="need"><strong>⚡ Энергия <span id="energyValue">80</span>%</strong><div class="meter"><i id="energyMeter"></i></div></div>
+    <div class="need"><strong>💚 Настроение <span id="moodValue">80</span>%</strong><div class="meter"><i id="moodMeter"></i></div></div>
+  </div>
+  <p class="activity" id="activity">Кьюда отдыхает.</p>
+  <div class="care-actions">
+    <button type="button" id="feedButton">🍔 Покормить</button>
+    <button type="button" id="sleepButton">😴 Уложить спать</button>
+  </div>
   <div class="menu" id="menu"></div>
   <form id="form">
     <input id="text" placeholder="Написать Кьюде" autocomplete="off">
@@ -146,8 +180,114 @@ let bond = Math.max(0, Math.min(100, Number(saved.bond) || 0));
 let lastTouch = Number(saved.lastTouch) || 0;
 let interactionCount = Number(saved.interactionCount) || 0;
 let actionTimer = null, interactionHold = 0;
+const foodItem = document.getElementById("foodItem");
+const drinkItem = document.getElementById("drinkItem");
+const activity = document.getElementById("activity");
+const needs = Object.assign({ hunger: 22, energy: 82, mood: 78, lastNeedsAt: Date.now(), lastMealAt: 0, lastSleepAt: 0, action: "idle", actionUntil: 0 }, saved.needs || {});
+const clamp = (v) => Math.max(0, Math.min(100, v));
+function saveNeeds() { needs.lastNeedsAt = Date.now(); persist(); }
+function advanceNeeds() {
+  const now = Date.now();
+  const elapsedHours = Math.max(0, Math.min(72, (now - Number(needs.lastNeedsAt || now)) / 3600000));
+  needs.hunger = clamp(Number(needs.hunger) + elapsedHours * 5.2); // примерно 19 часов от сытости до сильного голода
+  needs.energy = clamp(Number(needs.energy) - elapsedHours * 3.0);
+  needs.mood = clamp(Number(needs.mood) - elapsedHours * 1.0);
+  needs.lastNeedsAt = now;
+  if (needs.action === "eat" && now >= needs.actionUntil) finishMeal();
+  if (needs.action === "sleep" && now >= needs.actionUntil) finishSleep();
+  persistNeedsOnly(); renderNeeds();
+}
+function persistNeedsOnly() {
+  try { localStorage.setItem(STORE_KEY, JSON.stringify({ history, bond, lastTouch, interactionCount, needs })); } catch (e) {}
+}
+function renderNeeds() {
+  for (const [key, label] of [["hunger","hunger"],["energy","energy"],["mood","mood"]]) {
+    const value = Math.round(clamp(Number(needs[key]) || 0));
+    const valueEl = document.getElementById(label + "Value");
+    const meter = document.getElementById(label + "Meter");
+    if (valueEl) valueEl.textContent = value;
+    if (meter) meter.style.width = value + "%";
+  }
+}
+function setActivity(text) { if (activity) activity.textContent = text; }
+let mealTimer = null;
+async function startMeal(manual = false) {
+  advanceNeeds();
+  const now = Date.now();
+  if (needs.action === "eat" || needs.action === "sleep") return false;
+  if (needs.hunger < 58) {
+    if (manual) say("Я пока сыт, босс. Дай мне проголодаться — не буду есть просто так.");
+    return false;
+  }
+  if (now - Number(needs.lastMealAt || 0) < 3.5 * 3600000 && needs.hunger < 82) return false;
+  needs.action = "eat"; needs.actionUntil = now + 22000; needs.lastMealAt = now;
+  show("idle", "eat");
+  foodItem.classList.remove("gone", "to-mouth", "bite");
+  foodItem.style.setProperty("--bite-scale", "1");
+  foodItem.classList.add("visible");
+  drinkItem.classList.remove("visible", "to-mouth", "sip");
+  say(pick(["Наконец-то поесть. Сейчас всё доем.", "Нашёл бургер. Не отвлекай, я ем.", "Перерыв на нормальный обед."]));
+  setActivity("Кьюда достал бургер и начинает есть 🍔"); persistNeedsOnly();
+  await wait(900);
+  for (let i = 0; i < 6; i++) {
+    if (needs.action !== "eat") return false;
+    foodItem.classList.add("to-mouth");
+    await wait(1050);
+    if (needs.action !== "eat") return false;
+    foodItem.classList.add("bite");
+    foodItem.style.setProperty("--bite-scale", String(Math.max(.28, 1 - (i + 1) * .12)));
+    await wait(520);
+    foodItem.classList.remove("bite", "to-mouth");
+    if (i === 5) foodItem.classList.add("gone");
+    await wait(420);
+  }
+  if (needs.action !== "eat") return false;
+  setActivity("Бургер доеден. Кьюда запивает напитком 🥤");
+  await wait(450);
+  drinkItem.classList.add("visible");
+  await wait(500);
+  drinkItem.classList.add("to-mouth", "sip");
+  await wait(2600);
+  if (needs.action !== "eat") return false;
+  drinkItem.classList.remove("sip", "to-mouth", "visible");
+  finishMeal();
+  return true;
+}
+function finishMeal() {
+  if (needs.action !== "eat") return;
+  clearTimeout(mealTimer); needs.hunger = Math.min(needs.hunger, 8); needs.mood = clamp(needs.mood + 12);
+  needs.action = "idle"; needs.actionUntil = 0; foodItem.classList.remove("visible", "bite", "to-mouth", "gone"); drinkItem.classList.remove("visible", "to-mouth", "sip");
+  foodItem.style.setProperty("--bite-scale", "1"); show("happy", "idle");
+  say("Всё, доел. Теперь долго не проголодаюсь."); setActivity("Кьюда сыт и доволен.");
+  persistNeedsOnly(); renderNeeds();
+}
+function startSleep(manual = false) {
+  advanceNeeds();
+  if (needs.action === "eat" || needs.action === "sleep") return false;
+  if (!manual && needs.energy > 18) return false;
+  needs.action = "sleep"; needs.actionUntil = Date.now() + 30000; needs.lastSleepAt = Date.now();
+  show("sleep", "sleep"); say("Устроился поспать. Разбуди, если срочно нужен.");
+  setActivity("Кьюда спит 😴"); persistNeedsOnly();
+  return true;
+}
+function finishSleep() {
+  if (needs.action !== "sleep") return;
+  needs.energy = clamp(needs.energy + 62); needs.mood = clamp(needs.mood + 8);
+  needs.action = "idle"; needs.actionUntil = 0; show("idle", "idle");
+  say("Фух, выспался. Что у нас тут?"); setActivity("Кьюда проснулся и полон сил.");
+  persistNeedsOnly(); renderNeeds();
+}
+document.getElementById("feedButton").addEventListener("click", () => { startMeal(true); });
+document.getElementById("sleepButton").addEventListener("click", () => { startSleep(true); });
+advanceNeeds();
+// Restore an in-progress activity if the Mini App was closed mid-action.
+if (needs.action === "eat" && needs.actionUntil > Date.now()) {
+  show("idle", "eat"); foodItem.classList.add("visible"); setActivity("Кьюда продолжает обед 🍔");
+} else if (needs.action === "sleep" && needs.actionUntil > Date.now()) {
+  show("sleep", "sleep"); setActivity("Кьюда ещё спит 😴");
+}
 function persist() {
-  try { localStorage.setItem(STORE_KEY, JSON.stringify({ history, bond, lastTouch, interactionCount })); } catch (e) {}
+  try { localStorage.setItem(STORE_KEY, JSON.stringify({ history, bond, lastTouch, interactionCount, needs })); } catch (e) {}
 }
 function bondUp(points = 1) {
   bond = Math.min(100, bond + points);
@@ -170,7 +310,7 @@ MENU.forEach((item, index) => {
     hold = Date.now() + 12000; interactionHold = Date.now() + 1800;
     bondUp(1); haptic("light");
     line.textContent = item[2];
-    show("happy", "eat");
+    show("happy", "idle");
     clearTimeout(actionTimer);
     actionTimer = setTimeout(() => show("idle", "idle"), 1800);
   };
@@ -181,6 +321,8 @@ function pick(list) { return list[Math.floor(Math.random() * list.length)]; }
 function say(text) { if (Date.now() > hold && !busy) line.textContent = text; }
 function petReaction() {
   if (busy) return;
+  if (needs.action === "eat") { say("Я ем, босс. Дай спокойно доесть 😤"); return; }
+  if (needs.action === "sleep") { needs.actionUntil = Date.now(); finishSleep(); say("О, проснулся. Чего случилось?"); return; }
   bondUp(2); hold = Date.now() + 6500; interactionHold = Date.now() + 1900; haptic("medium");
   pet.classList.add("loved");
   const replies = bond < 10
@@ -189,7 +331,7 @@ function petReaction() {
       ? ["О, опять ты! Уже привыкаю.", "Хех. Ладно, погладить можно.", "Я как раз ждал, когда ты заглянешь."]
       : ["Свой человек пришёл.", "Ну всё, настроение поднялось.", "Заходи почаще, я тут не просто так сижу."];
   line.textContent = pick(replies);
-  show("happy", "eat");
+  show("happy", "idle");
   clearTimeout(actionTimer);
   actionTimer = setTimeout(() => { pet.classList.remove("loved"); show("idle", "idle"); }, 1900);
 }
@@ -224,35 +366,40 @@ function go(dest) {
 function wait(ms) { return new Promise((resolve) => setTimeout(resolve, ms)); }
 
 async function live() {
-  await wait(800);
+  await wait(900);
+  renderNeeds();
   while (true) {
-    while (busy || Date.now() < interactionHold) await wait(300);
+    advanceNeeds();
+    if (busy || Date.now() < interactionHold || needs.action === "eat" || needs.action === "sleep") { await wait(700); continue; }
     const hour = new Date().getHours();
     const night = hour >= 23 || hour < 7;
+    // Еда — только при настоящем голоде, полноценная порция с шестью укусами.
+    if (needs.hunger >= 72 && Date.now() - Number(needs.lastMealAt || 0) >= 3.5 * 3600000) {
+      await startMeal(false); await wait(1000); continue;
+    }
+    // Сон не запускается после каждого перекуса: только при низкой энергии.
+    if (needs.energy <= 16 || (night && needs.energy <= 28 && Date.now() - Number(needs.lastSleepAt || 0) > 2 * 3600000)) {
+      startSleep(false); await wait(1000); continue;
+    }
     const roll = Math.random();
     if (Date.now() - lastTouch > 15 * 60 * 1000 && roll < 0.08) {
       say(pick(["Ты там как? Я пока присмотрю за студией.", "Если будет новый бит — зови.", "Тут тихо. Даже колонки скучают."]));
-      await wait(6500); continue;
+      setActivity("Кьюда наблюдает за комнатой."); await wait(9000); continue;
     }
-    if (night || roll < 0.16) {
-      show("sleep", "sleep"); say(pick(SELF.nap)); await wait(12000);
-      show("jump", "jump"); say(pick(SELF.stretch)); await wait(620);
-      show("idle", "idle"); await wait(2400); continue;
+    if (roll < 0.20) {
+      show("walk", "walk"); go(Math.random() < 0.5 ? 22 : 78); say(pick(SELF.walk));
+      setActivity("Кьюда прогуливается."); await wait(4500);
+    } else if (roll < 0.38) {
+      show("jump", "jump"); say("Размялся немного!"); setActivity("Кьюда прыгает от скуки."); await wait(1800);
+    } else if (roll < 0.62) {
+      show("idle", "idle"); say(pick(SELF.sit)); setActivity("Кьюда спокойно отдыхает."); await wait(9000);
+    } else {
+      show("happy", "idle"); say(pick(["Хороший бит бы сейчас…", "Проверяю, всё ли на месте.", "У меня сегодня нормальный вайб."]));
+      setActivity("Кьюда слушает музыку в голове."); await wait(7000);
     }
-    if (roll < 0.5) {
-      show("walk", "walk"); go(Math.random() < 0.5 ? 22 : 78); say(pick(SELF.walk)); await wait(1700);
-      show("happy", "eat"); say(pick(SELF.eat)); await wait(4000);
-      show("idle", "idle"); await wait(2600); continue;
-    }
-    if (roll < 0.78) {
-      show("walk", "walk"); go(16 + Math.random() * 66); say(pick(SELF.walk)); await wait(1600);
-      if (Math.random() < 0.55) { show("jump", "jump"); await wait(600); }
-      show("idle", "idle"); say(pick(SELF.sit)); await wait(4600); continue;
-    }
-    show("idle", "idle"); say(pick(SELF.smoke)); await wait(5000);
+    show("idle", "idle"); setActivity("Кьюда отдыхает."); await wait(1800);
   }
 }
-
 async function talk(text) {
   if (!text || busy) return;
   busy = true; hold = Date.now() + 28000; show("idle", "idle"); line.textContent = "…";
@@ -265,6 +412,12 @@ async function talk(text) {
     const data = await response.json();
     const reply = data.ok ? data.text : (data.error || "Не ответил.");
     line.textContent = reply;
+    if (data.action === "eat") await startMeal(true);
+    else if (data.action === "sleep") startSleep(true);
+    else if (data.action && ["happy","angry","sad","walk","jump","dance","sit","stretch","sing","smoke"].includes(data.action)) {
+      const pose = ({happy:"happy", angry:"angry", sad:"angry", walk:"walk", jump:"jump", dance:"happy", sit:"idle", stretch:"jump", sing:"happy", smoke:"idle"})[data.action];
+      if (needs.action !== "eat" && needs.action !== "sleep") { show(pose, data.action === "walk" ? "walk" : data.action === "jump" || data.action === "stretch" ? "jump" : "idle"); setActivity("Кьюда: " + data.action); setTimeout(() => { if (needs.action === "idle") { show("idle","idle"); setActivity("Кьюда отдыхает."); } }, 4500); }
+    }
     history = history.concat([{ role: "user", text }, { role: "model", text: reply }]).slice(-8);
     bondUp(1); persist();
   } catch (error) {
@@ -283,6 +436,7 @@ document.getElementById("form").onsubmit = (event) => {
 };
 // Возвращаем Кьюду к последнему разговору после повторного открытия Mini App.
 if (history.length) line.textContent = "С возвращением. Продолжим с того места?";
+renderNeeds();
 if (bond >= 35) pet.setAttribute("aria-label", "Погладить Кьюду — вы уже друзья");
 live();
 </script>
