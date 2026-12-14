@@ -25,12 +25,12 @@
     object-fit: fill; pointer-events: none; user-select: none;
   }
   .pet {
-    position: absolute; z-index: 1; bottom: 0.15rem; width: 11rem; height: 12.5rem;
+    position: absolute; z-index: 1; bottom: 0.15rem; width: 8.4rem; height: 9.6rem;
     transform: translateX(-50%); transition: left 1.6s cubic-bezier(.45,.05,.2,1);
     transform-origin: center bottom;
   }
   @media (min-width: 520px) {
-    .pet { width: 13rem; height: 14.5rem; }
+    .pet { width: 9.5rem; height: 10.8rem; }
   }
   .pet img { width: 100%; height: 100%; object-fit: contain; object-position: bottom; user-select: none; -webkit-user-drag: none; }
   .pet { cursor: pointer; -webkit-tap-highlight-color: transparent; }
@@ -175,6 +175,7 @@ let x = 48, face = 1, hold = 0, busy = false;
 const STORE_KEY = "qmp3-kuda-v1";
 let saved = {};
 try { saved = JSON.parse(localStorage.getItem(STORE_KEY) || "{}"); } catch (e) {}
+x = Math.max(18, Math.min(82, Number(saved.x ?? 48)));
 let history = Array.isArray(saved.history) ? saved.history.slice(-8) : [];
 let bond = Math.max(0, Math.min(100, Number(saved.bond) || 0));
 let lastTouch = Number(saved.lastTouch) || 0;
@@ -198,7 +199,7 @@ function advanceNeeds() {
   persistNeedsOnly(); renderNeeds();
 }
 function persistNeedsOnly() {
-  try { localStorage.setItem(STORE_KEY, JSON.stringify({ history, bond, lastTouch, interactionCount, needs })); } catch (e) {}
+  try { localStorage.setItem(STORE_KEY, JSON.stringify({ history, bond, lastTouch, interactionCount, needs, x })); } catch (e) {}
 }
 function renderNeeds() {
   for (const [key, label] of [["hunger","hunger"],["energy","energy"],["mood","mood"]]) {
@@ -221,6 +222,8 @@ async function startMeal(manual = false) {
   }
   if (now - Number(needs.lastMealAt || 0) < 3.5 * 3600000 && needs.hunger < 82) return false;
   needs.action = "eat"; needs.actionUntil = now + 22000; needs.lastMealAt = now;
+  foodItem.style.left = `calc(${x}% + 1.1rem)`;
+  drinkItem.style.left = `calc(${x}% + 1.1rem)`;
   show("idle", "eat");
   foodItem.classList.remove("gone", "to-mouth", "bite");
   foodItem.style.setProperty("--bite-scale", "1");
@@ -261,20 +264,35 @@ function finishMeal() {
   say("Всё, доел. Теперь долго не проголодаюсь."); setActivity("Кьюда сыт и доволен.");
   persistNeedsOnly(); renderNeeds();
 }
-function startSleep(manual = false) {
+async function startSleep(manual = false) {
   advanceNeeds();
   if (needs.action === "eat" || needs.action === "sleep") return false;
   if (!manual && needs.energy > 18) return false;
   needs.action = "sleep"; needs.actionUntil = Date.now() + 30000; needs.lastSleepAt = Date.now();
-  show("sleep", "sleep"); say("Устроился поспать. Разбуди, если срочно нужен.");
+  // Кьюда сначала доходит до кровати слева, и только потом ложится.
+  show("walk", "walk"); go(17);
+  say("Пойду к кровати. Сегодня вымотался.");
+  setActivity("Кьюда идёт к кровати 🛏️"); persistNeedsOnly();
+  await wait(1750);
+  if (needs.action !== "sleep") return false;
+  show("sleep", "sleep");
+  say("Устроился поспать. Разбуди, если срочно нужен.");
   setActivity("Кьюда спит 😴"); persistNeedsOnly();
   return true;
 }
 function finishSleep() {
   if (needs.action !== "sleep") return;
   needs.energy = clamp(needs.energy + 62); needs.mood = clamp(needs.mood + 8);
-  needs.action = "idle"; needs.actionUntil = 0; show("idle", "idle");
-  say("Фух, выспался. Что у нас тут?"); setActivity("Кьюда проснулся и полон сил.");
+  needs.action = "idle"; needs.actionUntil = 0;
+  // После пробуждения Кьюда встаёт и возвращается на ковёр.
+  show("walk", "walk"); go(48);
+  say("Фух, выспался. Возвращаюсь на ковёр."); setActivity("Кьюда проснулся и возвращается.");
+  interactionHold = Date.now() + 1900;
+  setTimeout(() => {
+    if (needs.action === "idle") {
+      show("idle", "idle"); setActivity("Кьюда проснулся и полон сил.");
+    }
+  }, 1900);
   persistNeedsOnly(); renderNeeds();
 }
 document.getElementById("feedButton").addEventListener("click", () => { startMeal(true); });
@@ -287,7 +305,7 @@ if (needs.action === "eat" && needs.actionUntil > Date.now()) {
   show("sleep", "sleep"); setActivity("Кьюда ещё спит 😴");
 }
 function persist() {
-  try { localStorage.setItem(STORE_KEY, JSON.stringify({ history, bond, lastTouch, interactionCount, needs })); } catch (e) {}
+  try { localStorage.setItem(STORE_KEY, JSON.stringify({ history, bond, lastTouch, interactionCount, needs, x })); } catch (e) {}
 }
 function bondUp(points = 1) {
   bond = Math.min(100, bond + points);
