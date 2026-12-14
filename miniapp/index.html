@@ -238,7 +238,7 @@ const $ = (id) => document.getElementById(id);
 const pet=$('pet'), sprite=$('sprite'), stage=$('stage'), line=$('line'), menu=$('menu');
 const roomBackground=$('roomBackground'), foodItem=$('foodItem'), drinkItem=$('drinkItem'), activity=$('activity'), fxLayer=$('fxLayer');
 
-// Real-time seasonal ambience follows the device's local clock, including across day/night changes.
+// Real-time seasonal ambience follows Moscow time (Europe/Moscow), regardless of device timezone.
 (function initHolidayRoom(){
   const garland=$('holidayGarland'), win=$('holidayWindow'); if(!garland||!win)return;
   const colors=['#ff5757','#ffd36b','#65d7a2','#79b8ff','#e7a1ff','#fff0b0'];
@@ -266,18 +266,32 @@ const roomBackground=$('roomBackground'), foodItem=$('foodItem'), drinkItem=$('d
     win.append(flake);
   }
   function updateTime(){
-    const d=new Date(),h=d.getHours()+d.getMinutes()/60;
-    const phase=h>=7&&h<10?'dawn':h>=10&&h<17?'day':h>=17&&h<20?'dusk':'night';
+    // Use Moscow wall-clock time even when the phone/computer is in another timezone.
+    const parts=new Intl.DateTimeFormat('en-GB',{
+      timeZone:'Europe/Moscow',hour:'2-digit',minute:'2-digit',hourCycle:'h23'
+    }).formatToParts(new Date());
+    const hour=Number(parts.find(p=>p.type==='hour')?.value ?? 0);
+    const minute=Number(parts.find(p=>p.type==='minute')?.value ?? 0);
+    const h=hour+minute/60;
+    // 07:00–17:59 day; 18:00–22:59 evening; 23:00–06:59 night.
+    const phase=h>=7&&h<18?'day':h>=18&&h<23?'dusk':'night';
     stage.classList.remove('dawn','day','dusk','night');stage.classList.add(phase);
-    garland.style.setProperty('--garland-a',phase==='night'?'1':phase==='dusk'?'.8':phase==='dawn'?'.55':'.25');
-    garland.setAttribute('aria-label','Новогодняя гирлянда: '+({dawn:'утреннее мягкое свечение',day:'дневной режим',dusk:'вечернее яркое свечение',night:'ночное праздничное мерцание'}[phase]));
+    garland.style.setProperty('--garland-a',phase==='night'?'1':phase==='dusk'?'.85':'.28');
+    garland.setAttribute('aria-label','Новогодняя гирлянда: '+({day:'дневной режим',dusk:'вечернее яркое свечение',night:'ночное праздничное мерцание'}[phase]));
     const image=phase==='dusk'?'pet/room-evening.jpg':phase==='night'?'pet/room.png':'pet/room-day.jpg';
     if(!roomBackground.getAttribute('src')?.endsWith(image)){
       roomBackground.classList.add('changing');
-      setTimeout(()=>{roomBackground.setAttribute('src',image);roomBackground.onload=()=>roomBackground.classList.remove('changing');},450);
+      const nextSrc=image;
+      setTimeout(()=>{
+        roomBackground.onload=()=>roomBackground.classList.remove('changing');
+        roomBackground.onerror=()=>roomBackground.classList.remove('changing');
+        roomBackground.setAttribute('src',nextSrc);
+      },450);
     }
   }
-  updateTime();setInterval(updateTime,60000);
+  updateTime();
+  setInterval(updateTime,60000);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)updateTime();});
 })();
 
 const poseFiles={idle:'idle',happy:'happy',angry:'angry',sad:'angry',sleep:'sleep',walk:'walk',jump:'jump'};
