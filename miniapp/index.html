@@ -23,7 +23,9 @@
   .room-background {
     position: absolute; inset: 0; width: 100%; height: 100%;
     object-fit: fill; pointer-events: none; user-select: none;
+    transition: opacity 1.2s ease;
   }
+  .room-background.changing { opacity: .15; }
   .pet {
     position: absolute; z-index: 1; bottom: 0.15rem; width: 11rem; height: 12.5rem;
     transform: translateX(-50%); transition: left 1.6s cubic-bezier(.45,.05,.2,1);
@@ -152,9 +154,22 @@
   .holiday-window .snowflake { position:absolute; top:-8%; color:#f4f7ff; text-shadow:0 0 4px #dceaff; opacity:var(--op,.8); font-size:var(--size,5px); animation:snow-fall var(--fall,7s) linear var(--delay,0s) infinite; }
   .holiday-garland { position:absolute; z-index:2; left:29.5%; top:10.8%; width:39%; height:10%; pointer-events:none; overflow:visible; }
   .holiday-garland::before { content:""; position:absolute; left:0; right:0; top:7%; height:34%; border-top:1.5px solid #252018; border-radius:0 0 50% 50%; filter:drop-shadow(0 1px 1px #000); }
-  .holiday-bulb { position:absolute; top:calc(10% + var(--drop,0px)); left:var(--pos); width:5px; height:8px; border-radius:50% 50% 45% 45%; background:var(--bulb); opacity:.52; transform:translateX(-50%); box-shadow:0 0 3px 1px var(--bulb); animation:garland-glow var(--speed,2.4s) ease-in-out var(--delay,0s) infinite alternate; }
+  .holiday-garland.side-left { left:1%; top:8%; width:29%; height:42%; }
+  .holiday-garland.side-left::before { top:0; height:100%; border-top:0; border-bottom:1.5px solid #252018; border-radius:0 0 48% 48%; transform:rotate(-8deg); }
+  .holiday-garland.side-right { left:66%; top:15%; width:32%; height:35%; }
+  .holiday-garland.side-right::before { top:0; height:100%; border-top:0; border-bottom:1.5px solid #252018; border-radius:0 0 48% 48%; transform:rotate(5deg); }
+  .holiday-garland.window-side { left:34%; top:19%; width:34%; height:43%; }
+  .holiday-garland.window-side::before { top:0; height:100%; border-top:0; border-left:1.5px solid #252018; border-radius:0; }
+  .holiday-bulb { position:absolute; top:calc(10% + var(--drop,0px)); left:var(--pos); width:5px; height:8px; border-radius:50% 50% 45% 45%; background:var(--bulb); opacity:.68; transform:translateX(-50%); box-shadow:0 0 4px 1px var(--bulb); animation:garland-glow var(--speed,2.4s) ease-in-out var(--delay,0s) infinite alternate; }
   .holiday-bulb::before { content:""; position:absolute; width:2px; height:3px; background:#393329; top:-3px; left:1.5px; }
-  .holiday-garland::after { content:""; position:absolute; left:0; right:0; top:0; height:100%; background:radial-gradient(ellipse at 50% 0%,rgba(255,214,130,.14),transparent 72%); opacity:var(--garland-a,.4); transition:opacity 5s ease; }
+  .holiday-garland::after { content:""; position:absolute; left:0; right:0; top:0; height:100%; background:radial-gradient(ellipse at 50% 0%,rgba(255,214,130,.2),transparent 72%); opacity:var(--garland-a,.4); transition:opacity 5s ease; }
+  .holiday-tree { position:absolute; z-index:1; left:56.2%; bottom:7%; width:13%; height:37%; pointer-events:none; filter:drop-shadow(0 2px 4px #090604aa); }
+  .holiday-tree::before { content:""; position:absolute; inset:5% 0 8%; background:linear-gradient(110deg,#10271b,#28583a 48%,#0d2118); clip-path:polygon(50% 0,61% 25%,57% 25%,76% 51%,68% 50%,94% 82%,6% 82%,32% 50%,24% 51%,43% 25%,39% 25%); }
+  .holiday-tree::after { content:""; position:absolute; left:43%; bottom:0; width:14%; height:15%; background:#684126; box-shadow:0 -4px 0 #9c6a37; }
+  .holiday-tree .tree-star { position:absolute; z-index:2; top:-3%; left:42%; color:#ffe49a; font-size:clamp(12px,2.2vw,22px); text-shadow:0 0 8px #ffd45d; }
+  .holiday-tree .tree-lights { position:absolute; z-index:2; inset:17% 15% 23%; background:radial-gradient(circle at 30% 25%,#ffd56a 0 2px,transparent 3px),radial-gradient(circle at 68% 39%,#ff5757 0 2px,transparent 3px),radial-gradient(circle at 43% 57%,#ffe8a0 0 2px,transparent 3px),radial-gradient(circle at 76% 72%,#7bc6ff 0 2px,transparent 3px),radial-gradient(circle at 22% 76%,#ffcb5b 0 2px,transparent 3px); background-size:100% 100%; animation:tree-twinkle 1.8s ease-in-out infinite alternate; }
+  .holiday-tree .tree-gifts { position:absolute; z-index:3; bottom:0; left:4%; width:92%; height:13%; background:linear-gradient(90deg,#8e2724 0 31%,#d7ad72 31% 62%,#7d2524 62%); border:1px solid #d5ad76; box-shadow:0 0 5px #f4c77866; }
+  @keyframes tree-twinkle { from{filter:brightness(.7)} to{filter:brightness(1.6)} }
   .holiday-snow-glow { position:absolute; z-index:0; left:36.1%; top:18.4%; width:20.4%; height:41.5%; pointer-events:none; box-shadow:inset 0 0 18px rgba(205,224,255,.12); opacity:.4; transition:opacity 8s ease; }
   .stage.day .holiday-window { background:linear-gradient(180deg,rgba(115,165,204,.32),rgba(164,193,210,.16)); }
   .stage.dawn .holiday-window { background:linear-gradient(180deg,rgba(194,124,111,.26),rgba(78,93,125,.18)); }
@@ -163,10 +178,10 @@
   .stage.day .holiday-snow-glow { opacity:.15; }
   .stage.dawn .holiday-snow-glow,.stage.dusk .holiday-snow-glow { opacity:.42; }
   .stage.night .holiday-snow-glow { opacity:.72; }
-  .stage.day .holiday-bulb { opacity:.28; animation-duration:4s; }
-  .stage.dawn .holiday-bulb { opacity:.58; }
-  .stage.dusk .holiday-bulb { opacity:.9; }
-  .stage.night .holiday-bulb { opacity:1; animation-duration:1.35s; box-shadow:0 0 6px 2px var(--bulb),0 0 13px 3px var(--bulb); }
+  .stage.day .holiday-bulb { opacity:.42; }
+  .stage.dawn .holiday-bulb { opacity:.68; }
+  .stage.dusk .holiday-bulb { opacity:.92; }
+  .stage.night .holiday-bulb { opacity:1; box-shadow:0 0 6px 2px var(--bulb),0 0 13px 3px var(--bulb); }
   @keyframes snow-fall { 0%{transform:translate3d(0,-5px,0) rotate(0);opacity:0} 10%{opacity:var(--op,.8)} 50%{transform:translate3d(9px,90px,0) rotate(100deg)} 100%{transform:translate3d(-5px,190px,0) rotate(210deg);opacity:.2} }
   @keyframes garland-glow { from{filter:brightness(.65);opacity:.45} to{filter:brightness(1.55);opacity:1} }
   @media (prefers-reduced-motion: reduce) { .holiday-bulb,.holiday-window .snowflake { animation-duration:18s !important; } }
@@ -185,6 +200,10 @@
     <div class="holiday-window" id="holidayWindow" aria-hidden="true"></div>
     <div class="holiday-snow-glow" aria-hidden="true"></div>
     <div class="holiday-garland" id="holidayGarland" aria-hidden="true"></div>
+    <div class="holiday-garland side-left" aria-hidden="true"></div>
+    <div class="holiday-garland side-right" aria-hidden="true"></div>
+    <div class="holiday-garland window-side" aria-hidden="true"></div>
+    <div class="holiday-tree" aria-hidden="true"><span class="tree-star">★</span><span class="tree-lights"></span><span class="tree-gifts"></span></div>
     <div class="pet idle" id="pet" style="left:48%" role="button" tabindex="0" aria-label="Погладить Кьюду"><img id="sprite" alt="" draggable="false" src="pet/idle.png"><div class="fx-layer" id="fxLayer" aria-hidden="true"></div></div>
     <div class="food-item" id="foodItem" aria-hidden="true"><img src="pet/burger.png" alt=""></div>
     <div class="drink-item" id="drinkItem" aria-hidden="true"><img src="pet/drink.png" alt=""></div>
@@ -223,9 +242,41 @@ const roomBackground=$('roomBackground'), foodItem=$('foodItem'), drinkItem=$('d
 (function initHolidayRoom(){
   const garland=$('holidayGarland'), win=$('holidayWindow'); if(!garland||!win)return;
   const colors=['#ff5757','#ffd36b','#65d7a2','#79b8ff','#e7a1ff','#fff0b0'];
-  for(let i=0;i<19;i++){const bulb=document.createElement('i');bulb.className='holiday-bulb';bulb.style.setProperty('--pos',(i/18*100)+'%');bulb.style.setProperty('--bulb',colors[i%colors.length]);bulb.style.setProperty('--delay',(-i*.19)+'s');bulb.style.setProperty('--speed',(1.7+(i%5)*.37)+'s');bulb.style.setProperty('--drop',(Math.sin(i/18*Math.PI)*9)+'px');garland.append(bulb)}
-  for(let i=0;i<34;i++){const flake=document.createElement('i');flake.className='snowflake';flake.textContent=i%4===0?'✦':'•';flake.style.left=(Math.random()*100)+'%';flake.style.setProperty('--size',(3+Math.random()*5)+'px');flake.style.setProperty('--op',(0.35+Math.random()*.55).toFixed(2));flake.style.setProperty('--fall',(5+Math.random()*8)+'s');flake.style.setProperty('--delay',(-Math.random()*12)+'s');win.append(flake)}
-  function updateTime(){const d=new Date(),h=d.getHours()+d.getMinutes()/60;const phase=h>=7&&h<10?'dawn':h>=10&&h<17?'day':h>=17&&h<20?'dusk':'night';stage.classList.remove('dawn','day','dusk','night');stage.classList.add(phase);garland.style.setProperty('--garland-a',phase==='night'?'1':phase==='dusk'?'.8':phase==='dawn'?'.55':'.25');garland.setAttribute('aria-label','Новогодняя гирлянда: '+({dawn:'утреннее мягкое свечение',day:'дневной режим',dusk:'вечернее яркое свечение',night:'ночное праздничное мерцание'}[phase]));}
+  document.querySelectorAll('.holiday-garland').forEach((strand,strandIndex)=>{
+    const count=strandIndex===0?25:strandIndex===3?15:13;
+    for(let i=0;i<count;i++){
+      const bulb=document.createElement('i');bulb.className='holiday-bulb';
+      bulb.style.setProperty('--pos',(i/Math.max(1,count-1)*100)+'%');
+      bulb.style.setProperty('--bulb',colors[(i+strandIndex*2)%colors.length]);
+      bulb.style.setProperty('--delay',(-Math.random()*3.8)+'s');
+      bulb.style.setProperty('--speed',(1.05+Math.random()*2.5)+'s');
+      bulb.style.setProperty('--drop',(Math.sin(i/Math.max(1,count-1)*Math.PI)*9)+'px');
+      strand.append(bulb);
+    }
+  });
+  // Snow stays clipped to the actual window, with varied flakes and independent fall cycles.
+  for(let i=0;i<88;i++){
+    const flake=document.createElement('i');flake.className='snowflake';
+    flake.textContent=i%7===0?'✦':i%3===0?'❄':'•';
+    flake.style.left=(Math.random()*100)+'%';
+    flake.style.setProperty('--size',(2+Math.random()*6)+'px');
+    flake.style.setProperty('--op',(0.3+Math.random()*.65).toFixed(2));
+    flake.style.setProperty('--fall',(4.5+Math.random()*7.5)+'s');
+    flake.style.setProperty('--delay',(-Math.random()*12)+'s');
+    win.append(flake);
+  }
+  function updateTime(){
+    const d=new Date(),h=d.getHours()+d.getMinutes()/60;
+    const phase=h>=7&&h<10?'dawn':h>=10&&h<17?'day':h>=17&&h<20?'dusk':'night';
+    stage.classList.remove('dawn','day','dusk','night');stage.classList.add(phase);
+    garland.style.setProperty('--garland-a',phase==='night'?'1':phase==='dusk'?'.8':phase==='dawn'?'.55':'.25');
+    garland.setAttribute('aria-label','Новогодняя гирлянда: '+({dawn:'утреннее мягкое свечение',day:'дневной режим',dusk:'вечернее яркое свечение',night:'ночное праздничное мерцание'}[phase]));
+    const image=phase==='dusk'?'pet/room-evening.jpg':phase==='night'?'pet/room.png':'pet/room-day.jpg';
+    if(!roomBackground.getAttribute('src')?.endsWith(image)){
+      roomBackground.classList.add('changing');
+      setTimeout(()=>{roomBackground.setAttribute('src',image);roomBackground.onload=()=>roomBackground.classList.remove('changing');},450);
+    }
+  }
   updateTime();setInterval(updateTime,60000);
 })();
 
@@ -254,11 +305,7 @@ function clearFx(){fxLayer.replaceChildren()}
 function effect(kind,count=2){const glyphs={heart:['♥','♡'],note:['♪','♫','♬'],spark:['✦','✧','⋆'],puff:['puff'],zzz:['Z','z','Z'],sweat:['💧'],anger:['💢']};for(let i=0;i<count;i++){const el=document.createElement('span');el.className='fx '+kind;el.textContent=kind==='puff'?'':pick(glyphs[kind]||['✦']);el.style.left=(35+Math.random()*35)+'%';el.style.top=(18+Math.random()*30)+'%';el.style.setProperty('--drift',((Math.random()-.5)*42)+'px');el.style.animationDelay=(i*.12)+'s';fxLayer.append(el);el.addEventListener('animationend',()=>el.remove(),{once:true})}}
 function setPose(pose='idle',extra=''){clearTimeout(actionTimer);pet.className='pet '+pose+(extra?' '+extra:'');const file=poseFiles[pose]||'idle';const src='pet/'+file+'.png';if(!sprite.src.endsWith('/'+src))sprite.src=src;pet.style.setProperty('--face',face);pet.style.left=x+'%';return motionToken}
 function moveTo(destination,opts={}){destination=Math.max(17,Math.min(83,destination));const distance=Math.abs(destination-x);if(distance<1.2){if(opts.pose!==false)setPose('idle');return Promise.resolve()};face=destination<x?-1:1;pet.style.setProperty('--face',face);pet.classList.add('turning');setTimeout(()=>pet.classList.remove('turning'),280);setPose('walk');x=destination;persist();const width=stage.clientWidth||320;const duration=Math.max(650,Math.min(4200,(distance/100*width)/105*1000));interactionHold=Math.max(interactionHold,Date.now()+duration+350);pet.style.transitionDuration=duration+'ms';pet.style.left=x+'%';setActivity(opts.activity||'Кьюда идёт по комнате.');return wait(duration+80).then(()=>{pet.style.transitionDuration='';if(opts.pose!==false)setPose('idle')})}
-// Keep the exact original room artwork at all hours. Only the transparent holiday
-// decorations above the existing window/curtain rod respond to the local clock.
-function updateRoomBackground(){const image='pet/room.png';if(!roomBackground.getAttribute('src')?.endsWith(image))roomBackground.setAttribute('src',image)}
-updateRoomBackground();
-
+// Room artwork follows the local clock; holiday decor remains a transparent overlay.\n
 async function runAction(action,opts={}){if(needs.action==='eat'&&action!=='eat'){say('Секунду, я доедаю.',true);return}if(needs.action==='sleep'&&action!=='wake'&&action!=='sleep'){say('Я сплю… разбуди меня сначала.',true);return}
   const token=++motionToken;const alive=()=>token===motionToken;interactionHold=Math.max(interactionHold,Date.now()+(opts.duration||5200)+350);
   const finish=()=>{if(alive()&&needs.action==='idle'){setPose('idle');setActivity('Кьюда отдыхает.')}};
