@@ -140,6 +140,37 @@
   @keyframes k-loved { from{transform:translateY(0) rotate(-2deg)} to{transform:translateY(-7px) rotate(2deg)} }
   @keyframes k-turn { 50%{transform:scaleX(.88) translateY(-2px)} }
   @keyframes fx-rise { 0%{opacity:0;transform:translate(-50%,8px) scale(.65)} 18%{opacity:1} 100%{opacity:0;transform:translate(calc(-50% + var(--drift,12px)),-42px) scale(1.15)} }
+
+  /* Seasonal room layer: decor is transparent and never replaces the room artwork. */
+  .holiday-window {
+    position:absolute; z-index:0; left:36.45%; top:18.7%; width:19.7%; height:40.8%;
+    overflow:hidden; pointer-events:none; clip-path:inset(0 round 2px);
+    background:linear-gradient(180deg,rgba(13,25,48,.08),rgba(17,30,49,.16));
+    transition:background 8s linear;
+  }
+  .holiday-window::before { content:""; position:absolute; inset:0; background:linear-gradient(180deg,rgba(5,15,32,.02),rgba(10,22,38,.22)); }
+  .holiday-window .snowflake { position:absolute; top:-8%; color:#f4f7ff; text-shadow:0 0 4px #dceaff; opacity:var(--op,.8); font-size:var(--size,5px); animation:snow-fall var(--fall,7s) linear var(--delay,0s) infinite; }
+  .holiday-garland { position:absolute; z-index:2; left:29.5%; top:10.8%; width:39%; height:10%; pointer-events:none; overflow:visible; }
+  .holiday-garland::before { content:""; position:absolute; left:0; right:0; top:7%; height:34%; border-top:1.5px solid #252018; border-radius:0 0 50% 50%; filter:drop-shadow(0 1px 1px #000); }
+  .holiday-bulb { position:absolute; top:calc(10% + var(--drop,0px)); left:var(--pos); width:5px; height:8px; border-radius:50% 50% 45% 45%; background:var(--bulb); opacity:.52; transform:translateX(-50%); box-shadow:0 0 3px 1px var(--bulb); animation:garland-glow var(--speed,2.4s) ease-in-out var(--delay,0s) infinite alternate; }
+  .holiday-bulb::before { content:""; position:absolute; width:2px; height:3px; background:#393329; top:-3px; left:1.5px; }
+  .holiday-garland::after { content:""; position:absolute; left:0; right:0; top:0; height:100%; background:radial-gradient(ellipse at 50% 0%,rgba(255,214,130,.14),transparent 72%); opacity:var(--garland-a,.4); transition:opacity 5s ease; }
+  .holiday-snow-glow { position:absolute; z-index:0; left:36.1%; top:18.4%; width:20.4%; height:41.5%; pointer-events:none; box-shadow:inset 0 0 18px rgba(205,224,255,.12); opacity:.4; transition:opacity 8s ease; }
+  .stage.day .holiday-window { background:linear-gradient(180deg,rgba(115,165,204,.32),rgba(164,193,210,.16)); }
+  .stage.dawn .holiday-window { background:linear-gradient(180deg,rgba(194,124,111,.26),rgba(78,93,125,.18)); }
+  .stage.dusk .holiday-window { background:linear-gradient(180deg,rgba(101,83,129,.26),rgba(37,44,74,.24)); }
+  .stage.night .holiday-window { background:linear-gradient(180deg,rgba(4,12,31,.18),rgba(4,13,31,.34)); }
+  .stage.day .holiday-snow-glow { opacity:.15; }
+  .stage.dawn .holiday-snow-glow,.stage.dusk .holiday-snow-glow { opacity:.42; }
+  .stage.night .holiday-snow-glow { opacity:.72; }
+  .stage.day .holiday-bulb { opacity:.28; animation-duration:4s; }
+  .stage.dawn .holiday-bulb { opacity:.58; }
+  .stage.dusk .holiday-bulb { opacity:.9; }
+  .stage.night .holiday-bulb { opacity:1; animation-duration:1.35s; box-shadow:0 0 6px 2px var(--bulb),0 0 13px 3px var(--bulb); }
+  @keyframes snow-fall { 0%{transform:translate3d(0,-5px,0) rotate(0);opacity:0} 10%{opacity:var(--op,.8)} 50%{transform:translate3d(9px,90px,0) rotate(100deg)} 100%{transform:translate3d(-5px,190px,0) rotate(210deg);opacity:.2} }
+  @keyframes garland-glow { from{filter:brightness(.65);opacity:.45} to{filter:brightness(1.55);opacity:1} }
+  @media (prefers-reduced-motion: reduce) { .holiday-bulb,.holiday-window .snowflake { animation-duration:18s !important; } }
+
   @media (prefers-reduced-motion: reduce) { .pet, .pet img, .fx { animation-duration:.01ms !important; animation-iteration-count:1 !important; transition-duration:.01ms !important; } }
 
 </style>
@@ -151,6 +182,9 @@
   <p class="sub">Q.mp3. Говорю про музыку и веду в меню бота.</p>
   <div class="stage" id="stage">
     <img class="room-background" id="roomBackground" src="pet/room.png" alt="" draggable="false">
+    <div class="holiday-window" id="holidayWindow" aria-hidden="true"></div>
+    <div class="holiday-snow-glow" aria-hidden="true"></div>
+    <div class="holiday-garland" id="holidayGarland" aria-hidden="true"></div>
     <div class="pet idle" id="pet" style="left:48%" role="button" tabindex="0" aria-label="Погладить Кьюду"><img id="sprite" alt="" draggable="false" src="pet/idle.png"><div class="fx-layer" id="fxLayer" aria-hidden="true"></div></div>
     <div class="food-item" id="foodItem" aria-hidden="true"><img src="pet/burger.png" alt=""></div>
     <div class="drink-item" id="drinkItem" aria-hidden="true"><img src="pet/drink.png" alt=""></div>
@@ -184,6 +218,17 @@ const MENU = [
 const $ = (id) => document.getElementById(id);
 const pet=$('pet'), sprite=$('sprite'), stage=$('stage'), line=$('line'), menu=$('menu');
 const roomBackground=$('roomBackground'), foodItem=$('foodItem'), drinkItem=$('drinkItem'), activity=$('activity'), fxLayer=$('fxLayer');
+
+// Real-time seasonal ambience follows the device's local clock, including across day/night changes.
+(function initHolidayRoom(){
+  const garland=$('holidayGarland'), win=$('holidayWindow'); if(!garland||!win)return;
+  const colors=['#ff5757','#ffd36b','#65d7a2','#79b8ff','#e7a1ff','#fff0b0'];
+  for(let i=0;i<19;i++){const bulb=document.createElement('i');bulb.className='holiday-bulb';bulb.style.setProperty('--pos',(i/18*100)+'%');bulb.style.setProperty('--bulb',colors[i%colors.length]);bulb.style.setProperty('--delay',(-i*.19)+'s');bulb.style.setProperty('--speed',(1.7+(i%5)*.37)+'s');bulb.style.setProperty('--drop',(Math.sin(i/18*Math.PI)*9)+'px');garland.append(bulb)}
+  for(let i=0;i<34;i++){const flake=document.createElement('i');flake.className='snowflake';flake.textContent=i%4===0?'✦':'•';flake.style.left=(Math.random()*100)+'%';flake.style.setProperty('--size',(3+Math.random()*5)+'px');flake.style.setProperty('--op',(0.35+Math.random()*.55).toFixed(2));flake.style.setProperty('--fall',(5+Math.random()*8)+'s');flake.style.setProperty('--delay',(-Math.random()*12)+'s');win.append(flake)}
+  function updateTime(){const d=new Date(),h=d.getHours()+d.getMinutes()/60;const phase=h>=7&&h<10?'dawn':h>=10&&h<17?'day':h>=17&&h<20?'dusk':'night';stage.classList.remove('dawn','day','dusk','night');stage.classList.add(phase);garland.style.setProperty('--garland-a',phase==='night'?'1':phase==='dusk'?'.8':phase==='dawn'?'.55':'.25');garland.setAttribute('aria-label','Новогодняя гирлянда: '+({dawn:'утреннее мягкое свечение',day:'дневной режим',dusk:'вечернее яркое свечение',night:'ночное праздничное мерцание'}[phase]));}
+  updateTime();setInterval(updateTime,60000);
+})();
+
 const poseFiles={idle:'idle',happy:'happy',angry:'angry',sad:'angry',sleep:'sleep',walk:'walk',jump:'jump'};
 const STORE_KEY='qmp3-kuda-motion-v2', clamp=v=>Math.max(0,Math.min(100,Number(v)||0));
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
@@ -209,8 +254,10 @@ function clearFx(){fxLayer.replaceChildren()}
 function effect(kind,count=2){const glyphs={heart:['♥','♡'],note:['♪','♫','♬'],spark:['✦','✧','⋆'],puff:['puff'],zzz:['Z','z','Z'],sweat:['💧'],anger:['💢']};for(let i=0;i<count;i++){const el=document.createElement('span');el.className='fx '+kind;el.textContent=kind==='puff'?'':pick(glyphs[kind]||['✦']);el.style.left=(35+Math.random()*35)+'%';el.style.top=(18+Math.random()*30)+'%';el.style.setProperty('--drift',((Math.random()-.5)*42)+'px');el.style.animationDelay=(i*.12)+'s';fxLayer.append(el);el.addEventListener('animationend',()=>el.remove(),{once:true})}}
 function setPose(pose='idle',extra=''){clearTimeout(actionTimer);pet.className='pet '+pose+(extra?' '+extra:'');const file=poseFiles[pose]||'idle';const src='pet/'+file+'.png';if(!sprite.src.endsWith('/'+src))sprite.src=src;pet.style.setProperty('--face',face);pet.style.left=x+'%';return motionToken}
 function moveTo(destination,opts={}){destination=Math.max(17,Math.min(83,destination));const distance=Math.abs(destination-x);if(distance<1.2){if(opts.pose!==false)setPose('idle');return Promise.resolve()};face=destination<x?-1:1;pet.style.setProperty('--face',face);pet.classList.add('turning');setTimeout(()=>pet.classList.remove('turning'),280);setPose('walk');x=destination;persist();const width=stage.clientWidth||320;const duration=Math.max(650,Math.min(4200,(distance/100*width)/105*1000));interactionHold=Math.max(interactionHold,Date.now()+duration+350);pet.style.transitionDuration=duration+'ms';pet.style.left=x+'%';setActivity(opts.activity||'Кьюда идёт по комнате.');return wait(duration+80).then(()=>{pet.style.transitionDuration='';if(opts.pose!==false)setPose('idle')})}
-function updateRoomBackground(){let hour=0;try{const parts=new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Moscow',hour:'2-digit',hourCycle:'h23'}).formatToParts(new Date());hour=Number(parts.find(p=>p.type==='hour')?.value??0)}catch(e){hour=(new Date().getUTCHours()+3)%24}const image=hour>=7&&hour<18?'pet/room-day.jpg':hour>=18&&hour<23?'pet/room-evening.jpg':'pet/room.png';if(!roomBackground.src.endsWith(image))roomBackground.src=image}
-updateRoomBackground();setInterval(updateRoomBackground,300000);
+// Keep the exact original room artwork at all hours. Only the transparent holiday
+// decorations above the existing window/curtain rod respond to the local clock.
+function updateRoomBackground(){const image='pet/room.png';if(!roomBackground.getAttribute('src')?.endsWith(image))roomBackground.setAttribute('src',image)}
+updateRoomBackground();
 
 async function runAction(action,opts={}){if(needs.action==='eat'&&action!=='eat'){say('Секунду, я доедаю.',true);return}if(needs.action==='sleep'&&action!=='wake'&&action!=='sleep'){say('Я сплю… разбуди меня сначала.',true);return}
   const token=++motionToken;const alive=()=>token===motionToken;interactionHold=Math.max(interactionHold,Date.now()+(opts.duration||5200)+350);
