@@ -93,6 +93,26 @@ def _tempo_candidates(section: np.ndarray, section_index: int) -> list[dict]:
         onset = np.asarray(onset, dtype=np.float64)
         if len(onset) > 24:
             onset -= np.mean(onset)
+            # Librosa's dynamic-programming tempo estimate is another cue;
+            # keep it as a candidate, not an unquestioned final answer.
+            try:
+                tempo_estimates = np.asarray(
+                    librosa.feature.tempo(
+                        onset_envelope=onset, sr=SR, hop_length=hop,
+                        aggregate=np.median
+                    ),
+                    dtype=float,
+                ).reshape(-1)
+                for value in tempo_estimates:
+                    value = float(value)
+                    if 30.0 <= value <= 300.0:
+                        found.append({
+                            "bpm": value,
+                            "weight": 0.60,
+                            "method": f"librosa_tempo_{section_index}",
+                        })
+            except Exception:
+                pass
             ac = np.correlate(onset, onset, mode="full")[len(onset) - 1:]
             if ac[0] > 1e-12:
                 ac /= ac[0]
@@ -103,11 +123,13 @@ def _tempo_candidates(section: np.ndarray, section_index: int) -> list[dict]:
                     if ac[lag] >= ac[lag - 1] and ac[lag] >= ac[lag + 1]:
                         bpm_value = 60.0 * SR / (hop * lag)
                         peaks.append((float(ac[lag]), bpm_value))
-                for strength, bpm_value in sorted(peaks, reverse=True)[:5]:
+                # Keep more than just the strongest few peaks: the true beat
+                # can be weaker than a half-time pulse in sparse trap/drill.
+                for strength, bpm_value in sorted(peaks, reverse=True)[:12]:
                     if 30.0 <= bpm_value <= 300.0:
                         found.append({
                             "bpm": bpm_value,
-                            "weight": max(0.20, min(1.15, 0.25 + 1.8 * strength)),
+                            "weight": max(0.20, min(1.20, 0.30 + 1.7 * strength)),
                             "method": f"onset_autocorrelation_{section_index}",
                         })
     except Exception:
@@ -241,7 +263,9 @@ def _key_analysis(sections: list[np.ndarray]) -> tuple[str, str, list[dict]]:
         except Exception:
             bass_chroma = full_chroma
 
-        combined = 0.62 * full_chroma + 0.38 * bass_chroma
+        # Bass is useful, but a dominant/fifth bass note must not hijack the
+        # global key. Keep the full harmonic spectrum as the primary evidence.
+        combined = 0.82 * full_chroma + 0.18 * bass_chroma
         standardized = (combined - np.mean(combined)) / (np.std(combined) + 1e-9)
 
         local_scores: dict[str, list[float]] = {}
@@ -257,7 +281,7 @@ def _key_analysis(sections: list[np.ndarray]) -> tuple[str, str, list[dict]]:
                 # The bass fundamental is a stronger clue to tonal center than
                 # a global chroma histogram, especially for relative keys.
                 local_roots.setdefault(key, []).append(
-                    float(0.88 * bass_chroma[tonic] + 0.12 * full_chroma[tonic])
+                    float(0.55 * bass_chroma[tonic] + 0.45 * full_chroma[tonic])
                 )
                 third = 3 if mode == "minor" else 4
                 triad_strength = (
@@ -273,7 +297,7 @@ def _key_analysis(sections: list[np.ndarray]) -> tuple[str, str, list[dict]]:
             root_evidence = float(np.mean(local_roots[key]))
             triad_evidence = float(np.mean(triad_by_key[key]))
             section_scores[key] = (
-                float(np.mean(values)) + 0.38 * root_evidence + 0.10 * triad_evidence
+                float(np.mean(values)) + 0.16 * root_evidence + 0.06 * triad_evidence
             )
             score_by_key.setdefault(key, []).append(float(np.mean(values)))
             root_by_key.setdefault(key, []).append(root_evidence)
@@ -302,8 +326,8 @@ def _key_analysis(sections: list[np.ndarray]) -> tuple[str, str, list[dict]]:
         essentia_support = essentia_votes.count(key) / max(1, len(sections) * len(KEY_PROFILES))
         triad_score = float(np.mean(triad_by_key.get(key, [0.0])))
         adjusted[key] = (
-            profile_score + 0.38 * root_score + 0.10 * triad_score
-            + 0.018 * section_support + 0.012 * essentia_support
+            profile_score + 0.16 * root_score + 0.06 * triad_score
+            + 0.018 * section_support + 0.025 * essentia_support
         )
 
     if not adjusted:
