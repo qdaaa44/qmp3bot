@@ -241,6 +241,10 @@ def _tempo_analysis(sections: list[np.ndarray]) -> tuple[float, str, list[dict],
             "reason": "strong_direct_double_time_onset",
         })
 
+    # Temporary user-requested calibration test: shift every reported tempo down by 1 BPM.
+    # Keep raw candidates unchanged so diagnostics still show the analyzer's original estimates.
+    selected_bpm = max(30.0, selected_bpm - 1.0)
+
     direct_values = [
         m["bpm"] for m in raw
         if abs(60 * np.log2(m["bpm"] / selected_bpm)) <= 2.5
