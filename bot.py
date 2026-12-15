@@ -59,6 +59,14 @@ if YOUTUBE_COOKIES.strip():
                     fields = [domain, fields[1], fields[2], fields[4], fields[5], fields[6], fields[7]]
                 if len(fields) != 7:
                     raise ValueError("Cookie export has an unsupported column count")
+
+                # Netscape requires the include-subdomains flag to agree with
+                # whether the domain starts with a dot. Cookie-Editor can
+                # export ".youtube.com" with FALSE, which Python rejects.
+                domain_for_check = fields[0]
+                if domain_for_check.startswith("#HttpOnly_"):
+                    domain_for_check = domain_for_check[len("#HttpOnly_"):]
+                fields[1] = "TRUE" if domain_for_check.startswith(".") else "FALSE"
                 normalized_lines.append("\t".join(fields))
 
             normalized_cookies = "\n".join(normalized_lines).rstrip() + "\n"
@@ -531,9 +539,16 @@ async def handle_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
 
         await status.delete()
     except Exception as exc:
-        log.exception("YouTube conversion or Telegram audio upload failed")
-        # В лог Railway попадёт исходная причина, а пользователю — отдельное понятное сообщение.
-        detail = str(exc).strip().replace("\n", " ")[:220]
+        # yt-dlp may include full cookie rows and values in Netscape parse errors.
+        # Never echo those secrets into Railway logs or Telegram messages.
+        raw_error = str(exc)
+        cookie_parse_error = "invalid Netscape format" in raw_error or "failed to load cookies" in raw_error
+        if cookie_parse_error:
+            log.error("YouTube cookie file was rejected; sensitive parser details suppressed.")
+            detail = "Файл cookies отклонён из-за формата. Секретные данные скрыты."
+        else:
+            log.exception("YouTube conversion or Telegram audio upload failed")
+            detail = raw_error.strip().replace("\n", " ")[:220]
         suffix = f"\nПодробность: {detail}" if detail else ""
         try:
             await status.edit_text(
