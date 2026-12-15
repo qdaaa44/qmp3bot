@@ -10,7 +10,7 @@ from urllib.parse import urlparse
 
 import yt_dlp
 from PIL import Image
-from music_analyzer import analyze_audio
+from music_analyzer import analyze_audio_detailed
 from mix_enhancer import enhance_loud
 from kuda_web import kuda_button, start_kuda_server, public_url
 from kuda_pet import (
@@ -540,12 +540,26 @@ async def analyze_telegram_audio(update: Update, context: ContextTypes.DEFAULT_T
             await status.edit_text("Файл получен. Быстро анализирую BPM и тональность… ⚡")
             # Only the local DSP analyzer participates in BPM/key detection.
             # Gemini remains enabled for the bot's normal chat and Kьюда features.
-            bpm, key, confidence = await asyncio.to_thread(analyze_audio, local_path)
+            result = await asyncio.to_thread(analyze_audio_detailed, local_path)
 
+        log.info(
+            "DSP_DIAGNOSTICS source=telegram_audio result=%s tempo_top=%s tempo_candidates=%s key_top=%s",
+            json.dumps({"bpm": result["bpm"], "key": result["key"],
+                        "bpm_confidence": result["bpm_confidence"],
+                        "key_confidence": result["key_confidence"],
+                        "candidate_count": result["candidate_count"]},
+                       ensure_ascii=False, separators=(",", ":")),
+            json.dumps(result["tempo_hypotheses"], ensure_ascii=False, separators=(",", ":")),
+            json.dumps(result["tempo_candidates"], ensure_ascii=False, separators=(",", ":")),
+            json.dumps(result["key_hypotheses"], ensure_ascii=False, separators=(",", ":")),
+        )
+        confidence = (
+            f"BPM: {result['bpm_confidence']}; тональность: {result['key_confidence']}"
+        )
         await status.edit_text(
             f"🎛️ Анализ Q.mp3 завершён\n\n"
-            f"🥁 BPM: {bpm:.0f}\n"
-            f"🎹 Тональность: {key}\n"
+            f"🥁 BPM: {result['bpm']:.0f}\n"
+            f"🎹 Тональность: {result['key']}\n"
             f"📊 Оценка: {confidence}"
         )
     except Exception:
@@ -594,7 +608,22 @@ async def handle_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
 
             await status.edit_text("MP3 отправлен. Теперь отдельно определяю BPM и тональность… ⚡")
             try:
-                bpm, key, confidence = await asyncio.to_thread(analyze_audio, path)
+                result = await asyncio.to_thread(analyze_audio_detailed, path)
+                log.info(
+                    "DSP_DIAGNOSTICS source=youtube_mp3 result=%s tempo_top=%s tempo_candidates=%s key_top=%s",
+                    json.dumps({"bpm": result["bpm"], "key": result["key"],
+                                "bpm_confidence": result["bpm_confidence"],
+                                "key_confidence": result["key_confidence"],
+                                "candidate_count": result["candidate_count"]},
+                               ensure_ascii=False, separators=(",", ":")),
+                    json.dumps(result["tempo_hypotheses"], ensure_ascii=False, separators=(",", ":")),
+                    json.dumps(result["tempo_candidates"], ensure_ascii=False, separators=(",", ":")),
+                    json.dumps(result["key_hypotheses"], ensure_ascii=False, separators=(",", ":")),
+                )
+                bpm, key = result["bpm"], result["key"]
+                confidence = (
+                    f"BPM: {result['bpm_confidence']}; тональность: {result['key_confidence']}"
+                )
             except Exception:
                 log.exception("BPM/key analysis computation failed after successful YouTube conversion")
                 notice = (
