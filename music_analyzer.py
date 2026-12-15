@@ -14,7 +14,7 @@ import essentia.standard as es
 
 SR = 44100
 MIN_AUDIO_SECONDS = 8.0
-SECTION_SECONDS = 12.0
+SECTION_SECONDS = 24.0
 KEY_PROFILES = ("krumhansl", "edma", "bgate")  # Three genuinely different Essentia tonal profiles; consensus is preferred over a single vote.
 PITCH_NAMES = ("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
 ENHARMONIC = {
@@ -51,101 +51,115 @@ def _key_sections(audio: np.ndarray) -> list[np.ndarray]:
 
 
 def _tempo_candidates(section: np.ndarray, section_index: int) -> list[dict]:
-    found = []
-    # Multi-feature beat tracking combines several onset/beat cues.
-    try:
-        bpm, ticks, confidence, estimates, intervals = es.RhythmExtractor2013(
-            method="multifeature", minTempo=40, maxTempo=250
-        )(section)
-        bpm = float(bpm)
-        confidence = float(confidence)
-        if 30.0 <= bpm <= 300.0:
-            found.append({
-                "bpm": bpm,
-                "weight": max(0.15, min(1.0, confidence)),
-                "method": f"rhythm_multifeature_{section_index}",
-            })
-        for value in np.asarray(estimates, dtype=float).reshape(-1):
-            value = float(value)
-            if 30.0 <= value <= 300.0:
-                found.append({
-                    "bpm": value,
-                    "weight": 0.35,
-                    "method": f"rhythm_distribution_{section_index}",
-                })
-    except Exception:
-        pass
+    """BeatDL-style tempo candidates from 40-band log-frequency spectral flux.
 
-    # Percival's autocorrelation/pulse-train estimator is independent of the
-    # multi-feature beat tracker and is useful for electronic/loop-based beats.
-    try:
-        bpm = float(es.PercivalBpmEstimator(
-            minBPM=30, maxBPM=300, sampleRate=SR
-        )(section))
-        if 30.0 <= bpm <= 300.0:
-            found.append({
-                "bpm": bpm,
-                "weight": 0.85,
-                "method": f"percival_{section_index}",
-            })
-    except Exception:
-        pass
+    The onset curve is evaluated in the modulation-frequency domain. Each
+    tempo score pools energy at its first four rhythmic harmonics, reducing
+    the classic half/double-time ambiguity.
+    """
+    import librosa
+    from scipy.ndimage import gaussian_filter1d
+    from scipy.signal import butter, sosfiltfilt, find_peaks
 
-    # Onset-envelope autocorrelation adds a genuinely different rhythm cue.
-    # It often recovers the faster pulse when a beat tracker reports half-time.
+    target_sr = 22050
+    y = section.astype(np.float32)
+    if SR != target_sr:
+        y = librosa.resample(y, orig_sr=SR, target_sr=target_sr)
+    if len(y) < target_sr * 6:
+        return []
+
+    hop = 256
+    n_fft = 4096
+    spectrum = np.abs(librosa.stft(
+        y, n_fft=n_fft, hop_length=hop, window="hann", center=True
+    ))
+    frequencies = librosa.fft_frequencies(sr=target_sr, n_fft=n_fft)
+    edges = np.geomspace(35.0, min(10000.0, target_sr / 2.0), 41)
+
+    # Equalize the 40 logarithmic bands before summing positive spectral
+    # changes, so loud bass energy cannot completely hide hats and percussion.
+    band_energy = np.zeros((40, spectrum.shape[1]), dtype=np.float64)
+    for band in range(40):
+        mask = (frequencies >= edges[band]) & (frequencies < edges[band + 1])
+        if np.any(mask):
+            band_energy[band] = np.sqrt(np.mean(spectrum[mask] ** 2, axis=0))
+
+    log_energy = np.log1p(band_energy)
+    flux = np.maximum(0.0, np.diff(log_energy, axis=1))
+    if flux.shape[1] < 32:
+        return []
+    band_scale = np.percentile(flux, 95, axis=1, keepdims=True)
+    flux = flux / np.maximum(band_scale, 1e-8)
+    onset = np.sum(flux, axis=0)
+    onset = gaussian_filter1d(onset, sigma=1.0)
+
+    frame_rate = target_sr / hop
+    # Remove slow changes in loudness, then analyze rhythmic modulation.
     try:
-        import librosa
-        hop = 512
-        onset = librosa.onset.onset_strength(
-            y=section.astype(np.float32), sr=SR, hop_length=hop,
-            aggregate=np.median
+        highpass = butter(2, 0.5, btype="highpass", fs=frame_rate, output="sos")
+        onset = sosfiltfilt(highpass, onset)
+    except Exception:
+        onset = onset - np.mean(onset)
+    onset = onset - np.mean(onset)
+    if np.max(np.abs(onset)) < 1e-10:
+        return []
+
+    windowed = onset * np.hanning(len(onset))
+    fft_size = max(65536, 2 ** int(np.ceil(np.log2(len(windowed) * 8))))
+    modulation = np.abs(np.fft.rfft(windowed, n=fft_size)) ** 2
+    modulation_freqs = np.fft.rfftfreq(fft_size, d=1.0 / frame_rate)
+
+    # Score a tempo using its fundamental and first three harmonics. A small
+    # local maximum search tolerates tempo drift and finite FFT resolution.
+    bpm_grid = np.arange(40.0, 250.0001, 0.25)
+    scores = np.zeros_like(bpm_grid)
+    for harmonic, weight in ((1, 1.0), (2, 0.75), (3, 0.50), (4, 0.35)):
+        target_freqs = bpm_grid * harmonic / 60.0
+        peak_values = np.zeros_like(target_freqs)
+        background_values = np.zeros_like(target_freqs)
+        for i, target in enumerate(target_freqs):
+            radius = max(0.025, target * 0.012)
+            left = np.searchsorted(modulation_freqs, max(0.0, target - radius))
+            right = np.searchsorted(modulation_freqs, target + radius, side="right")
+            if right > left:
+                peak_values[i] = float(np.max(modulation[left:right]))
+            # Compare each peak with nearby modulation energy, excluding its
+            # immediate neighborhood, to avoid rewarding broad spectral tilt.
+            outer_left = np.searchsorted(modulation_freqs, max(0.0, target - 0.35))
+            outer_right = np.searchsorted(modulation_freqs, target + 0.35, side="right")
+            local = np.concatenate((
+                modulation[outer_left:max(outer_left, left - 1)],
+                modulation[min(outer_right, right + 1):outer_right],
+            ))
+            background_values[i] = (
+                float(np.median(local)) if len(local) else 1e-12
+            )
+        scores += weight * np.log1p(
+            peak_values / np.maximum(background_values, 1e-12)
         )
-        onset = np.asarray(onset, dtype=np.float64)
-        if len(onset) > 24:
-            onset -= np.mean(onset)
-            # Librosa's dynamic-programming tempo estimate is another cue;
-            # keep it as a candidate, not an unquestioned final answer.
-            try:
-                tempo_estimates = np.asarray(
-                    librosa.feature.tempo(
-                        onset_envelope=onset, sr=SR, hop_length=hop,
-                        aggregate=np.median
-                    ),
-                    dtype=float,
-                ).reshape(-1)
-                for value in tempo_estimates:
-                    value = float(value)
-                    if 30.0 <= value <= 300.0:
-                        found.append({
-                            "bpm": value,
-                            "weight": 0.60,
-                            "method": f"librosa_tempo_{section_index}",
-                        })
-            except Exception:
-                pass
-            ac = np.correlate(onset, onset, mode="full")[len(onset) - 1:]
-            if ac[0] > 1e-12:
-                ac /= ac[0]
-                min_lag = max(1, int(np.floor(60.0 * SR / (hop * 250.0))))
-                max_lag = min(len(ac) - 2, int(np.ceil(60.0 * SR / (hop * 40.0))))
-                peaks = []
-                for lag in range(min_lag + 1, max_lag):
-                    if ac[lag] >= ac[lag - 1] and ac[lag] >= ac[lag + 1]:
-                        bpm_value = 60.0 * SR / (hop * lag)
-                        peaks.append((float(ac[lag]), bpm_value))
-                # Keep more than just the strongest few peaks: the true beat
-                # can be weaker than a half-time pulse in sparse trap/drill.
-                for strength, bpm_value in sorted(peaks, reverse=True)[:12]:
-                    if 30.0 <= bpm_value <= 300.0:
-                        found.append({
-                            "bpm": bpm_value,
-                            "weight": max(0.20, min(1.20, 0.30 + 1.7 * strength)),
-                            "method": f"onset_autocorrelation_{section_index}",
-                        })
-    except Exception:
-        pass
-    return found
 
+    peaks, _ = find_peaks(scores, distance=6, prominence=0.02)
+    if len(peaks) == 0:
+        peaks = np.array([int(np.argmax(scores))])
+    ranked = sorted(peaks, key=lambda idx: float(scores[idx]), reverse=True)[:8]
+    maximum = max(float(scores[ranked[0]]), 1e-9)
+    found = []
+    for idx in ranked:
+        bpm = float(bpm_grid[idx])
+        # Parabolic interpolation gives sub-grid precision around the peak.
+        if 0 < idx < len(scores) - 1:
+            left, center, right = scores[idx - 1:idx + 2]
+            denominator = left - 2.0 * center + right
+            if abs(denominator) > 1e-12:
+                offset = 0.5 * (left - right) / denominator
+                bpm += float(np.clip(offset, -1.0, 1.0)) * 0.25
+        relative = float(scores[idx]) / maximum
+        found.append({
+            "bpm": bpm,
+            "weight": max(0.20, min(1.0, relative)),
+            "method": f"beatdl_spectral_flux_{section_index}",
+        })
+    return found
 
 def _tempo_analysis(sections: list[np.ndarray]) -> tuple[float, str, list[dict], list[dict]]:
     raw = []
@@ -284,12 +298,12 @@ def _tempo_analysis(sections: list[np.ndarray]) -> tuple[float, str, list[dict],
     )
     if octave_promoted:
         confidence = "требуется проверка — обнаружен сильный double-time импульс при half-time голосовании"
-    elif best["direct_methods"] >= 2 and best["sections"] >= min(2, len(sections)) and spread < 1.0:
-        confidence = "высокая — независимые алгоритмы и фрагменты согласны"
-    elif best["direct_methods"] >= 2:
-        confidence = "требуется проверка — алгоритмы согласны не во всех фрагментах"
+    elif best["sections"] >= min(2, len(sections)) and spread < 1.0:
+        confidence = "высокая — spectral flux и отдельные фрагменты согласны"
+    elif best["sections"] >= 2:
+        confidence = "требуется проверка — фрагменты дают разные оценки"
     else:
-        confidence = "неоднозначный ритм — возможен half-time/double-time"
+        confidence = "неоднозначный ритм — недостаточно устойчивых фрагментов"
     return float(selected_bpm), confidence, ranked[:5], raw
 
 
@@ -701,7 +715,7 @@ def analyze_audio_detailed(audio_path: str) -> dict:
             )[:30],
             "key_hypotheses": key_hypotheses,
             "candidate_count": len(candidates),
-            "engine": "Essentia multi-profile + librosa multi-chroma",
+            "engine": "BeatDL-style 40-band spectral flux + Essentia key analysis",
         }
     finally:
         wav.unlink(missing_ok=True)
