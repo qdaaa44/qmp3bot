@@ -165,13 +165,9 @@ def _key_analysis(sections: list[np.ndarray]) -> tuple[str, str, list[dict]]:
         "krumhansl_minor": np.array([6.33, 2.68, 3.52, 5.38, 2.60, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17]),
         "temperley_major": np.array([5.0, 2.0, 3.5, 2.0, 4.5, 4.0, 2.0, 4.5, 2.0, 3.5, 1.5, 4.0]),
         "temperley_minor": np.array([5.0, 2.0, 3.5, 4.5, 2.0, 4.0, 2.0, 4.5, 3.5, 2.0, 1.5, 4.0]),
-        "aarden_major": np.array([17.7661, 0.1456, 14.9265, 0.1602, 19.8049, 11.3587, 0.ಿಸ, 22.0620, 0.1456, 8.1549, 0.2322, 4.9512]),
-        "aarden_minor": np.array([18.2648, 0. ನೆ, 14.0499,  सं, 7.ола, 14.0521, 0.0, 18.3356, 4.ಸ, 7.3765, 1.ಪ, 7.ಸ]),
+        "aarden_major": np.array([17.7661, 0.1456, 14.9265, 0.1602, 19.8049, 11.3587, 0.2322, 22.0620, 0.1456, 8.1549, 0.2322, 4.9512]),
+        "aarden_minor": np.array([18.2648, 0.0, 14.0499, 0.0, 7.0, 14.0521, 0.0, 18.3356, 4.0, 7.3765, 1.0, 7.0]),
     }
-    # Keep the profile set compact and numerically clean; these two
-    # additional profiles are intentionally omitted if malformed.
-    profiles["aarden_major"] = np.array([17.7661, 0.1456, 14.9265, 0.1602, 19.8049, 11.3587, 0.2322, 22.0620, 0.1456, 8.1549, 0.2322, 4.9512])
-    profiles["aarden_minor"] = np.array([18.2648, 0.0, 14.0499, 0.0, 7.0, 14.0521, 0.0, 18.3356, 4.0, 7.3765, 1.0, 7.0])
 
     names = ("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
     score_by_key: dict[str, list[float]] = {}
