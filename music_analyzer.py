@@ -437,10 +437,11 @@ def _key_analysis(sections: list[np.ndarray]) -> tuple[str, str, list[dict]]:
     section_winners: list[str] = []
     section_diagnostics: list[dict] = []
     essentia_votes: list[str] = []
+    essentia_profile_votes: list[dict] = []
     chord_key_scores: dict[str, list[float]] = {}
     ending_tonic_by_key: dict[str, list[float]] = {}
 
-    for section in sections:
+    for section_index, section in enumerate(sections):
         y = section.astype(np.float32)
         # Separate harmonic material from drums before extracting pitch classes.
         harmonic = librosa.effects.harmonic(y, margin=2.0)
@@ -560,7 +561,14 @@ def _key_analysis(sections: list[np.ndarray]) -> tuple[str, str, list[dict]]:
                 key = _key_name(key)
                 scale = str(scale).lower()
                 if key in names and scale in ("major", "minor"):
-                    essentia_votes.append(f"{key} {scale}")
+                    vote = f"{key} {scale}"
+                    essentia_votes.append(vote)
+                    essentia_profile_votes.append({
+                        "section": section_index,
+                        "profile": profile_type,
+                        "key": vote,
+                        "strength": round(float(strength), 4),
+                    })
             except Exception:
                 continue
 
@@ -698,6 +706,7 @@ def _key_analysis(sections: list[np.ndarray]) -> tuple[str, str, list[dict]]:
         "score_breakdown": score_breakdown,
         "section_diagnostics": section_diagnostics,
         "essentia_votes": essentia_votes,
+        "essentia_profile_votes": essentia_profile_votes,
         "section_winners": section_winners,
         "relative_mode_check": {
             "winner": winner,
