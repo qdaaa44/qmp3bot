@@ -231,6 +231,7 @@ def _key_analysis(sections: list[np.ndarray]) -> tuple[str, str, list[dict]]:
     root_by_key: dict[str, list[float]] = {}
     triad_by_key: dict[str, list[float]] = {}
     section_winners: list[str] = []
+    section_diagnostics: list[dict] = []
     essentia_votes: list[str] = []
 
     for section in sections:
@@ -270,6 +271,7 @@ def _key_analysis(sections: list[np.ndarray]) -> tuple[str, str, list[dict]]:
 
         local_scores: dict[str, list[float]] = {}
         local_roots: dict[str, list[float]] = {}
+        local_triads: dict[str, list[float]] = {}
         for profile_name, profile in profiles.items():
             template = (profile - np.mean(profile)) / (np.std(profile) + 1e-9)
             mode = profile_name.rsplit("_", 1)[-1]
@@ -289,20 +291,28 @@ def _key_analysis(sections: list[np.ndarray]) -> tuple[str, str, list[dict]]:
                     + combined[(tonic + third) % 12]
                     + combined[(tonic + 7) % 12]
                 ) / 3.0
+                local_triads.setdefault(key, []).append(float(triad_strength))
                 triad_by_key.setdefault(key, []).append(float(triad_strength))
 
         # Weight profile consensus and root evidence within each excerpt.
         section_scores = {}
         for key, values in local_scores.items():
             root_evidence = float(np.mean(local_roots[key]))
-            triad_evidence = float(np.mean(triad_by_key[key]))
+            triad_evidence = float(np.mean(local_triads[key]))
             section_scores[key] = (
                 float(np.mean(values)) + 0.16 * root_evidence + 0.06 * triad_evidence
             )
             score_by_key.setdefault(key, []).append(float(np.mean(values)))
             root_by_key.setdefault(key, []).append(root_evidence)
         if section_scores:
-            section_winners.append(max(section_scores, key=section_scores.get))
+            section_winner = max(section_scores, key=section_scores.get)
+            section_winners.append(section_winner)
+            section_ranked = sorted(section_scores.items(), key=lambda item: item[1], reverse=True)
+            section_diagnostics.append({
+                "winner": section_winner,
+                "top": [{"key": key, "score": round(float(score), 4)}
+                        for key, score in section_ranked[:5]],
+            })
 
         # Independent Essentia votes are retained as a validation signal.
         for profile_type in KEY_PROFILES:
@@ -364,6 +374,11 @@ def _key_analysis(sections: list[np.ndarray]) -> tuple[str, str, list[dict]]:
         confidence = "требуется проверка — тональный центр неоднозначен"
 
     summary = [{"key": key, "score": round(float(score), 4)} for key, score in ranked[:8]]
+    summary.append({
+        "section_diagnostics": section_diagnostics,
+        "essentia_votes": essentia_votes,
+        "section_winners": section_winners,
+    })
     return winner, confidence, summary
 
 def analyze_audio_detailed(audio_path: str) -> dict:
@@ -399,6 +414,12 @@ def analyze_audio_detailed(audio_path: str) -> dict:
             "bpm_confidence": bpm_confidence,
             "key_confidence": key_confidence,
             "tempo_hypotheses": tempo_hypotheses,
+            "tempo_candidates": sorted(
+                [{"bpm": round(float(item["bpm"]), 2),
+                  "weight": round(float(item["weight"]), 3),
+                  "method": item["method"]} for item in candidates],
+                key=lambda item: item["weight"], reverse=True
+            )[:30],
             "key_hypotheses": key_hypotheses,
             "candidate_count": len(candidates),
             "engine": "Essentia",
