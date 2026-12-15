@@ -40,6 +40,20 @@ def _sections(audio: np.ndarray) -> list[np.ndarray]:
     return [audio[start:start + width] for start in starts]
 
 
+def _key_sections(audio: np.ndarray) -> list[np.ndarray]:
+    """Sample three 8-second excerpts across the track for tonal validation.
+
+    This covers the beginning, middle and ending while keeping the total
+    analyzed audio at roughly the same 24 seconds as the former two 12s cuts.
+    """
+    width = min(len(audio), int(8.0 * SR))
+    if width == len(audio):
+        return [audio]
+    last = max(0, len(audio) - width)
+    starts = sorted(set((0, last // 2, last)))
+    return [audio[start:start + width] for start in starts]
+
+
 def _tempo_candidates(section: np.ndarray, section_index: int) -> list[dict]:
     found = []
     # Multi-feature beat tracking combines several onset/beat cues.
@@ -497,7 +511,7 @@ def analyze_audio_detailed(audio_path: str) -> dict:
 
         sections = _sections(audio)
         bpm, bpm_confidence, tempo_hypotheses, candidates = _tempo_analysis(sections)
-        key, key_confidence, key_hypotheses = _key_analysis(sections)
+        key, key_confidence, key_hypotheses = _key_analysis(_key_sections(audio))
         return {
             "bpm": float(bpm),
             "key": key,
