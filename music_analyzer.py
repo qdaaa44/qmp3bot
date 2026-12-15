@@ -378,6 +378,7 @@ def _key_analysis(sections: list[np.ndarray]) -> tuple[str, str, list[dict]]:
     section_diagnostics: list[dict] = []
     essentia_votes: list[str] = []
     chord_key_scores: dict[str, list[float]] = {}
+    ending_tonic_by_key: dict[str, list[float]] = {}
 
     for section in sections:
         y = section.astype(np.float32)
@@ -416,8 +417,19 @@ def _key_analysis(sections: list[np.ndarray]) -> tuple[str, str, list[dict]]:
             # Emphasize sustained bass fundamentals, not short percussive hits.
             bass_chroma = np.mean(np.maximum(bass_chroma_frames, 0.0), axis=1)
             bass_chroma /= np.linalg.norm(bass_chroma) + 1e-9
+
+            # Phrase-ending tonic gravity: weight the sustained final bass and
+            # harmony separately from global pitch counts.
+            tail_frames = max(4, int(round(1.5 * SR / 2048)))
+            bass_tail = np.mean(np.maximum(bass_chroma_frames[:, -tail_frames:], 0.0), axis=1)
+            bass_tail /= np.linalg.norm(bass_tail) + 1e-9
+            harmonic_tail = np.mean(np.maximum(cqt_chroma[:, -tail_frames:], 0.0), axis=1)
+            harmonic_tail /= np.linalg.norm(harmonic_tail) + 1e-9
+            ending_tonic = 0.75 * bass_tail + 0.25 * harmonic_tail
+            ending_tonic /= np.linalg.norm(ending_tonic) + 1e-9
         except Exception:
             bass_chroma = full_chroma
+            ending_tonic = full_chroma
 
         # Bass is useful, but a dominant/fifth bass note must not hijack the
         # global key. Keep the full harmonic spectrum as the primary evidence.
@@ -463,6 +475,7 @@ def _key_analysis(sections: list[np.ndarray]) -> tuple[str, str, list[dict]]:
             )
             score_by_key.setdefault(key, []).append(float(np.mean(values)))
             root_by_key.setdefault(key, []).append(root_evidence)
+            ending_tonic_by_key.setdefault(key, []).append(float(ending_tonic[names.index(key.split()[0])]))
         if section_scores:
             section_winner = max(section_scores, key=section_scores.get)
             section_winners.append(section_winner)
@@ -496,10 +509,11 @@ def _key_analysis(sections: list[np.ndarray]) -> tuple[str, str, list[dict]]:
         essentia_support = essentia_votes.count(key) / max(1, len(sections) * len(KEY_PROFILES))
         triad_score = float(np.mean(triad_by_key.get(key, [0.0])))
         chord_score = float(np.mean(chord_key_scores.get(key, [0.0])))
+        ending_tonic_score = float(np.mean(ending_tonic_by_key.get(key, [0.0])))
         adjusted[key] = (
             profile_score + 0.62 * root_score + 0.10 * triad_score
             + 0.018 * section_support + 0.025 * essentia_support
-            + 0.12 * chord_score
+            + 0.12 * chord_score + 0.10 * ending_tonic_score
         )
 
     if not adjusted:
@@ -578,12 +592,14 @@ def _key_analysis(sections: list[np.ndarray]) -> tuple[str, str, list[dict]]:
         root_component = float(np.mean(root_by_key.get(diagnostic_key, [0.0])))
         triad_component = float(np.mean(triad_by_key.get(diagnostic_key, [0.0])))
         chord_component = float(np.mean(chord_key_scores.get(diagnostic_key, [0.0])))
+        ending_tonic_component = float(np.mean(ending_tonic_by_key.get(diagnostic_key, [0.0])))
         score_breakdown[diagnostic_key] = {
             "total": round(float(adjusted.get(diagnostic_key, 0.0)), 4),
             "profile": round(profile_component, 4),
             "bass_root": round(root_component, 4),
             "triad": round(triad_component, 4),
             "chord_motion": round(chord_component, 4),
+            "phrase_ending_tonic": round(ending_tonic_component, 4),
             "essentia_votes": essentia_votes.count(diagnostic_key),
             "section_wins": section_winners.count(diagnostic_key),
         }
@@ -605,7 +621,7 @@ def _key_analysis(sections: list[np.ndarray]) -> tuple[str, str, list[dict]]:
             "total_sections": len(sections),
         },
     })
-    return winner, confidence, summary
+    return winner, confidence, summary, relative_key
 
 def analyze_audio_detailed(audio_path: str) -> dict:
     wav = Path(audio_path).with_suffix(".qmp3_essentia.wav")
@@ -633,10 +649,11 @@ def analyze_audio_detailed(audio_path: str) -> dict:
 
         sections = _sections(audio)
         bpm, bpm_confidence, tempo_hypotheses, candidates = _tempo_analysis(sections)
-        key, key_confidence, key_hypotheses = _key_analysis(_key_sections(audio))
+        key, key_confidence, key_hypotheses, relative_key = _key_analysis(_key_sections(audio))
         return {
             "bpm": float(bpm),
             "key": key,
+            "relative_key": relative_key,
             "bpm_confidence": bpm_confidence,
             "key_confidence": key_confidence,
             "tempo_hypotheses": tempo_hypotheses,
