@@ -251,8 +251,8 @@ def _key_analysis(sections: list[np.ndarray]) -> tuple[str, str, list[dict]]:
 
     note, mode = winner.split()
     relative_key = (
-        f"{names[(names.index(note) + 9) % 12]} major" if mode == "minor"
-        else f"{names[(names.index(note) + 3) % 12]} minor"
+        f"{names[(names.index(note) + 3) % 12]} major" if mode == "minor"
+        else f"{names[(names.index(note) + 9) % 12]} minor"
     )
     relative_score = adjusted.get(relative_key, -1.0)
     margin = winner_score - runner_score
