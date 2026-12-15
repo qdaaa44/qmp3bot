@@ -568,8 +568,29 @@ def _key_analysis(sections: list[np.ndarray]) -> tuple[str, str, list[dict]]:
     else:
         confidence = "требуется проверка — тональный центр неоднозначен"
 
+    # Expose the evidence behind the winner so relative-key mistakes can be
+    # diagnosed from Railway logs instead of changing weights blindly.
+    diagnostic_keys = set(key for key, _ in ranked[:8])
+    diagnostic_keys.update((winner, relative_key))
+    score_breakdown = {}
+    for diagnostic_key in diagnostic_keys:
+        profile_component = float(np.mean(score_by_key.get(diagnostic_key, [0.0])))
+        root_component = float(np.mean(root_by_key.get(diagnostic_key, [0.0])))
+        triad_component = float(np.mean(triad_by_key.get(diagnostic_key, [0.0])))
+        chord_component = float(np.mean(chord_key_scores.get(diagnostic_key, [0.0])))
+        score_breakdown[diagnostic_key] = {
+            "total": round(float(adjusted.get(diagnostic_key, 0.0)), 4),
+            "profile": round(profile_component, 4),
+            "bass_root": round(root_component, 4),
+            "triad": round(triad_component, 4),
+            "chord_motion": round(chord_component, 4),
+            "essentia_votes": essentia_votes.count(diagnostic_key),
+            "section_wins": section_winners.count(diagnostic_key),
+        }
+
     summary = [{"key": key, "score": round(float(score), 4)} for key, score in ranked[:8]]
     summary.append({
+        "score_breakdown": score_breakdown,
         "section_diagnostics": section_diagnostics,
         "essentia_votes": essentia_votes,
         "section_winners": section_winners,
