@@ -34,6 +34,10 @@ logging.basicConfig(
     format="%(asctime)s %(levelname)s %(name)s: %(message)s",
     level=logging.INFO,
 )
+# httpx logs full Telegram Bot API URLs, which contain the bot token.
+# Keep request URLs out of Railway logs; application errors remain logged by qmp3.
+logging.getLogger("httpx").setLevel(logging.WARNING)
+logging.getLogger("httpcore").setLevel(logging.WARNING)
 log = logging.getLogger("qmp3")
 
 
@@ -194,8 +198,13 @@ def download_mp3(url: str, folder_name: str, bitrate: str):
     output = str(folder / "%(id)s.%(ext)s")
     options = {
         "format": "bestaudio/best",
-        # Use the local bgutil HTTP provider started by start.sh.
+        # Use the supported mobile-web client for which the PO-token guide
+        # recommends an automatically generated GVS token.
         "extractor_args": {
+            "youtube": {
+                "player_client": ["mweb"],
+            },
+            # Use the local bgutil HTTP provider started by start.sh.
             "youtubepot-bgutilhttp": {
                 "base_url": ["http://127.0.0.1:4416"],
             },
@@ -214,8 +223,11 @@ def download_mp3(url: str, folder_name: str, bitrate: str):
             {"key": "FFmpegMetadata"},
         ],
         "socket_timeout": 30,
-        "retries": 2,
-        "concurrent_fragment_downloads": 4,
+        "retries": 4,
+        "fragment_retries": 4,
+        "extractor_retries": 3,
+        "file_access_retries": 3,
+        "concurrent_fragment_downloads": 6,
     }
     with yt_dlp.YoutubeDL(options) as ydl:
         info = ydl.extract_info(url, download=True)
