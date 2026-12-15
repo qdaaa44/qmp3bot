@@ -150,86 +150,89 @@ def _tempo_analysis(sections: list[np.ndarray]) -> tuple[float, str, list[dict],
 
 
 def _key_analysis(sections: list[np.ndarray]) -> tuple[str, str, list[dict]]:
-    """Estimate tonic and mode from full-mix and bass chroma, then cross-check Essentia.
+    """Estimate key with harmonic CQT, spectral chroma, bass roots and phrase endings.
 
-    Relative major/minor keys share the same pitch classes. The bass and
-    long-term tonal profile therefore matter more than a plain note histogram.
+    Relative major/minor share the same pitch classes; mode selection therefore
+    needs evidence about tonal gravity, not only a global pitch-class histogram.
     """
     import librosa
     from scipy.signal import butter, sosfiltfilt
 
-    # Published tonal profiles, in C...B order. Multiple profiles reduce
-    # dependence on one genre-specific distribution.
     profiles = {
         "krumhansl_major": np.array([6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88]),
         "krumhansl_minor": np.array([6.33, 2.68, 3.52, 5.38, 2.60, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17]),
         "temperley_major": np.array([5.0, 2.0, 3.5, 2.0, 4.5, 4.0, 2.0, 4.5, 2.0, 3.5, 1.5, 4.0]),
         "temperley_minor": np.array([5.0, 2.0, 3.5, 4.5, 2.0, 4.0, 2.0, 4.5, 3.5, 2.0, 1.5, 4.0]),
     }
-
     names = ("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
     score_by_key: dict[str, list[float]] = {}
-    root_evidence: dict[str, list[float]] = {}
+    root_by_key: dict[str, list[float]] = {}
     section_winners: list[str] = []
     essentia_votes: list[str] = []
 
-    for section_index, section in enumerate(sections):
-        # Full-spectrum chroma catches harmony; a low-passed copy gives the
-        # root/bass movement extra influence when distinguishing relative keys.
-        full = librosa.feature.chroma_stft(
-            y=section.astype(np.float32), sr=SR, n_fft=8192, hop_length=2048
+    for section in sections:
+        y = section.astype(np.float32)
+        # Separate harmonic material from drums before extracting pitch classes.
+        harmonic = librosa.effects.harmonic(y, margin=2.0)
+        stft_chroma = librosa.feature.chroma_stft(
+            y=harmonic, sr=SR, n_fft=8192, hop_length=2048
         )
-        full_chroma = np.mean(full, axis=1)
+        cqt_chroma = librosa.feature.chroma_cqt(
+            y=harmonic, sr=SR, hop_length=2048, fmin=librosa.note_to_hz("C1"),
+            n_bins=84, bins_per_octave=12
+        )
+        full_stft = np.mean(stft_chroma, axis=1)
+        full_cqt = np.mean(cqt_chroma, axis=1)
+        full_stft /= np.linalg.norm(full_stft) + 1e-9
+        full_cqt /= np.linalg.norm(full_cqt) + 1e-9
+        full_chroma = 0.35 * full_stft + 0.65 * full_cqt
+
         try:
-            lowpass = butter(4, 250.0, btype="lowpass", fs=SR, output="sos")
-            bass_audio = sosfiltfilt(lowpass, section).astype(np.float32)
-            bass = librosa.feature.chroma_stft(
-                y=bass_audio, sr=SR, n_fft=8192, hop_length=2048
+            lowpass = butter(4, 180.0, btype="lowpass", fs=SR, output="sos")
+            bass_audio = sosfiltfilt(lowpass, y).astype(np.float32)
+            bass_chroma_frames = librosa.feature.chroma_cqt(
+                y=bass_audio, sr=SR, hop_length=2048,
+                fmin=librosa.note_to_hz("C1"), n_bins=48, bins_per_octave=12
             )
-            bass_chroma = np.mean(bass, axis=1)
+            # Emphasize sustained bass fundamentals, not short percussive hits.
+            bass_chroma = np.mean(np.maximum(bass_chroma_frames, 0.0), axis=1)
+            bass_chroma /= np.linalg.norm(bass_chroma) + 1e-9
         except Exception:
             bass_chroma = full_chroma
 
-        full_chroma = full_chroma / (np.linalg.norm(full_chroma) + 1e-9)
-        bass_chroma = bass_chroma / (np.linalg.norm(bass_chroma) + 1e-9)
-        chroma = 0.68 * full_chroma + 0.32 * bass_chroma
-        chroma = (chroma - np.mean(chroma)) / (np.std(chroma) + 1e-9)
+        combined = 0.62 * full_chroma + 0.38 * bass_chroma
+        standardized = (combined - np.mean(combined)) / (np.std(combined) + 1e-9)
 
         local_scores: dict[str, list[float]] = {}
+        local_roots: dict[str, list[float]] = {}
         for profile_name, profile in profiles.items():
-            standardized = (profile - np.mean(profile)) / (np.std(profile) + 1e-9)
+            template = (profile - np.mean(profile)) / (np.std(profile) + 1e-9)
+            mode = profile_name.rsplit("_", 1)[-1]
             for tonic, note in enumerate(names):
-                rotated = np.roll(standardized, tonic)
-                for mode in ("major", "minor"):
-                    if not profile_name.endswith(mode):
-                        continue
-                    key = f"{note} {mode}"
-                    corr = float(np.dot(chroma, rotated) / 12.0)
-                    local_scores.setdefault(key, []).append(corr)
-                    score_by_key.setdefault(key, []).append(corr)
-                    # Relative major/minor share the same notes. Add explicit
-                    # tonic evidence from the bass and full mix so the root,
-                    # not only the pitch-class collection, decides the mode.
-                    root_evidence.setdefault(key, []).append(
-                        float(0.72 * bass_chroma[tonic] + 0.28 * full_chroma[tonic])
-                    )
+                key = f"{note} {mode}"
+                corr = float(np.dot(standardized, np.roll(template, tonic)) / 12.0)
+                local_scores.setdefault(key, []).append(corr)
+                # Root strength in both harmonic mix and low-frequency CQT.
+                local_roots.setdefault(key, []).append(
+                    float(0.78 * bass_chroma[tonic] + 0.22 * full_chroma[tonic])
+                )
 
-        section_rank = sorted(
-            ((key, float(np.mean(values)) + 0.16 * float(np.mean(root_evidence.get(key, [0.0]))))
-             for key, values in local_scores.items()),
-            key=lambda item: item[1], reverse=True
-        )
-        if section_rank:
-            section_winners.append(section_rank[0][0])
+        # Weight profile consensus and root evidence within each excerpt.
+        section_scores = {}
+        for key, values in local_scores.items():
+            section_scores[key] = float(np.mean(values)) + 0.20 * float(np.mean(local_roots[key]))
+            score_by_key.setdefault(key, []).append(float(np.mean(values)))
+            root_by_key.setdefault(key, []).append(float(np.mean(local_roots[key])))
+        if section_scores:
+            section_winners.append(max(section_scores, key=section_scores.get))
 
-        # Essentia remains an independent cross-check, but is not allowed to
-        # overrule a consistent full-mix/bass chroma result by itself.
+        # Independent Essentia votes are retained as a validation signal.
         for profile_type in KEY_PROFILES:
             try:
                 key, scale, strength = es.KeyExtractor(
                     profileType=profile_type, sampleRate=SR, frameSize=4096,
                     hopSize=2048, hpcpSize=36, averageDetuningCorrection=True,
-                )(section)
+                )(y)
                 key = _key_name(key)
                 scale = str(scale).lower()
                 if key in names and scale in ("major", "minor"):
@@ -237,51 +240,48 @@ def _key_analysis(sections: list[np.ndarray]) -> tuple[str, str, list[dict]]:
             except Exception:
                 continue
 
-    ranked = sorted(
-        ((key, float(np.mean(values))) for key, values in score_by_key.items()),
-        key=lambda item: item[1], reverse=True
-    )
-    if not ranked:
+    adjusted = {}
+    for key, values in score_by_key.items():
+        profile_score = float(np.mean(values))
+        root_score = float(np.mean(root_by_key.get(key, [0.0])))
+        section_support = section_winners.count(key) / max(1, len(sections))
+        essentia_support = essentia_votes.count(key) / max(1, len(sections) * len(KEY_PROFILES))
+        adjusted[key] = profile_score + 0.20 * root_score + 0.018 * section_support + 0.012 * essentia_support
+
+    if not adjusted:
         return "не определена", "не удалось получить устойчивый тональный профиль", []
 
-    # Give a small consensus bonus to Essentia, but keep chroma as the primary
-    # evidence. Relative major/minor confusion is explicitly treated as risk.
-    adjusted = {}
-    for key, score in ranked:
-        vote_bonus = 0.012 * essentia_votes.count(key) / max(1, len(sections))
-        section_bonus = 0.012 * section_winners.count(key) / max(1, len(sections))
-        tonic_bonus = 0.16 * float(np.mean(root_evidence.get(key, [0.0])))
-        adjusted[key] = score + vote_bonus + section_bonus + tonic_bonus
     ranked = sorted(adjusted.items(), key=lambda item: item[1], reverse=True)
     winner, winner_score = ranked[0]
     runner_key, runner_score = ranked[1] if len(ranked) > 1 else ("", -1.0)
-
     note, mode = winner.split()
     relative_key = (
         f"{names[(names.index(note) + 3) % 12]} major" if mode == "minor"
         else f"{names[(names.index(note) + 9) % 12]} minor"
     )
     relative_score = adjusted.get(relative_key, -1.0)
-    margin = winner_score - runner_score
     relative_margin = winner_score - relative_score
-    winning_sections = sum(key == winner for key in section_winners)
+    margin = winner_score - runner_score
+    winning_sections = section_winners.count(winner)
     essentia_agreement = essentia_votes.count(winner)
+    relative_essentia = essentia_votes.count(relative_key)
 
+    # Never label the result highly reliable if independent extractors split
+    # between a key and its relative major/minor.
+    mode_disagreement = relative_essentia > essentia_agreement
     if (
         winning_sections >= min(2, len(sections))
         and margin >= 0.025
-        and relative_margin >= 0.035
+        and relative_margin >= 0.045
+        and not mode_disagreement
     ):
-        confidence = "высокая — хрома, бас и фрагменты согласны"
-    elif relative_margin < 0.035:
-        confidence = "требуется проверка — мажор/минор родственны по нотам"
+        confidence = "высокая — CQT, бас, фрагменты и независимый анализ согласны"
+    elif relative_margin < 0.045 or mode_disagreement:
+        confidence = "требуется проверка — относительные мажор/минор неразличимы уверенно"
     else:
         confidence = "требуется проверка — тональный центр неоднозначен"
 
-    summary = [
-        {"key": key, "score": round(float(score), 4)}
-        for key, score in ranked[:6]
-    ]
+    summary = [{"key": key, "score": round(float(score), 4)} for key, score in ranked[:8]]
     return winner, confidence, summary
 
 def analyze_audio_detailed(audio_path: str) -> dict:
