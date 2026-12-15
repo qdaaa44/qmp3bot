@@ -5,4 +5,4 @@ google-genai>=1.0.0
 numpy
 librosa
 bgutil-ytdlp-pot-provider==2.0.2
-essentia==2.1b6.dev1438
+essentia==2.1b6.dev1389
