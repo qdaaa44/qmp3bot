@@ -628,33 +628,21 @@ async def analyze_telegram_audio(update: Update, context: ContextTypes.DEFAULT_T
                 raise local_result
             bpm, key, confidence = local_result
 
-        second_opinion = ""
         if isinstance(gemini_result, dict):
             g_bpm = gemini_result.get("bpm")
             g_key = gemini_result.get("key")
             bpm_match = g_bpm is not None and abs(g_bpm - bpm) <= 2.0
             key_match = g_key is not None and g_key.casefold() == key.casefold()
-            second_opinion = (
-                "\n\n🧠 Второе мнение Gemini (12 сек аудио):\n"
-                + (f"🥁 BPM: {g_bpm:.0f}" if g_bpm is not None else "🥁 BPM: не определён")
+            log.info(
+                "Audio second-opinion comparison: bpm_match=%s key_match=%s",
+                bpm_match, key_match
             )
-            second_opinion += (
-                f"\n🎹 Тональность: {g_key or 'не определена'}"
-                f"\n🔎 Сверка: "
-                f"{'BPM совпал' if bpm_match else 'BPM расходится/нет оценки'}; "
-                f"{'тональность совпала' if key_match else 'тональность расходится/нет оценки'}"
-                "\n⚠️ Gemini — экспериментальная подсказка, не эталон."
-            )
-        elif GEMINI_API_KEY:
-            second_opinion = "\n\n🧠 Gemini не успел ответить за лимит времени — оставил основной анализ."
 
         await status.edit_text(
             f"🎛️ Анализ Q.mp3 завершён\n\n"
             f"🥁 BPM: {bpm:.0f}\n"
             f"🎹 Тональность: {key}\n"
             f"📊 Оценка: {confidence}"
-            f"{second_opinion}\n\n"
-            "Основной результат рассчитан локальным музыкальным анализатором."
         )
     except Exception:
         log.exception("Audio analysis failed")
