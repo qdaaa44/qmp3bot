@@ -133,7 +133,6 @@ def _tempo_candidates(section: np.ndarray, section_index: int) -> list[dict]:
     valid_lags = beat_lags < len(autocorrelation)
     beat_strength = np.zeros_like(scores)
     beat_strength[valid_lags] = autocorrelation[beat_lags[valid_lags]]
-    scores += 2.5 * beat_strength
 
     # Resolve a close half/double-time tie by checking alternating beat accents.
     # A true half-time grid has stronger energy at its full beat interval than
@@ -145,9 +144,9 @@ def _tempo_candidates(section: np.ndarray, section_index: int) -> list[dict]:
         half_index = int(round((half_bpm - bpm_grid[0]) / 0.25))
         if not (0 <= half_index < len(bpm_grid)):
             continue
-        if scores[half_index] >= scores[i] * 0.85:
+        if scores[half_index] >= scores[i] * 0.65:
             if beat_strength[half_index] > beat_strength[i] + 0.03:
-                scores[half_index] *= 1.15
+                scores[half_index] = max(scores[half_index], scores[i] * 1.05)
 
     peaks, _ = find_peaks(scores, distance=6, prominence=0.02)
     if len(peaks) == 0:
