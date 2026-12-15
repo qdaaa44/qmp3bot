@@ -587,15 +587,37 @@ async def handle_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
             await status.edit_text("MP3 отправлен. Теперь отдельно определяю BPM и тональность… ⚡")
             try:
                 bpm, key, confidence = await asyncio.to_thread(analyze_audio, path)
-                await message.reply_text(
-                    f"🎛️ Анализ бита\n🥁 BPM: {bpm:.0f}\n🎹 Тональность: {key}\n📊 Надёжность: {confidence}"
-                )
             except Exception:
-                log.exception("BPM/key analysis failed after successful YouTube conversion")
-                await message.reply_text(
-                    "✅ MP3 успешно готов и отправлен. Но анализ BPM/тональности сейчас не удался — "
+                log.exception("BPM/key analysis computation failed after successful YouTube conversion")
+                notice = (
+                    "✅ MP3 успешно готов и отправлен. Но сам расчёт BPM/тональности не удался — "
                     "конвертация при этом не пострадала. Можешь прислать аудио отдельно для повторного анализа."
                 )
+                for attempt in range(3):
+                    try:
+                        await message.reply_text(notice, read_timeout=30, write_timeout=30, connect_timeout=15)
+                        break
+                    except Exception:
+                        if attempt == 2:
+                            log.exception("Could not deliver BPM/key analysis failure notice to Telegram")
+                        else:
+                            await asyncio.sleep(2 ** attempt)
+            else:
+                result_text = (
+                    f"🎛️ Анализ бита\\n🥁 BPM: {bpm:.0f}\\n🎹 Тональность: {key}\\n📊 Надёжность: {confidence}"
+                )
+                # Keep Telegram delivery errors separate from DSP/analyzer errors.
+                for attempt in range(3):
+                    try:
+                        await message.reply_text(
+                            result_text, read_timeout=30, write_timeout=30, connect_timeout=15
+                        )
+                        break
+                    except Exception:
+                        if attempt == 2:
+                            log.exception("BPM/key was calculated, but Telegram delivery failed after retries")
+                        else:
+                            await asyncio.sleep(2 ** attempt)
 
         await status.delete()
     except Exception as exc:
