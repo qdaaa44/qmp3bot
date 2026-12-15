@@ -542,6 +542,9 @@ def _key_analysis(sections: list[np.ndarray]) -> tuple[str, str, list[dict]]:
             section_ranked = sorted(section_scores.items(), key=lambda item: item[1], reverse=True)
             section_diagnostics.append({
                 "winner": section_winner,
+                "margin": round(
+                    float(section_ranked[0][1] - section_ranked[1][1]), 4
+                ) if len(section_ranked) > 1 else 0.0,
                 "top": [{"key": key, "score": round(float(score), 4)}
                         for key, score in section_ranked[:5]],
             })
@@ -637,6 +640,14 @@ def _key_analysis(sections: list[np.ndarray]) -> tuple[str, str, list[dict]]:
     winning_sections = section_winners.count(winner)
     essentia_agreement = essentia_votes.count(winner)
     relative_essentia = essentia_votes.count(relative_key)
+    # Repeated section winners alone are not enough: a narrow lead over a
+    # competing key means the tonal center is ambiguous, even if all sections
+    # happen to select the same candidate.
+    section_margins = [item.get("margin", 0.0) for item in section_diagnostics]
+    section_margin_ok = (
+        len(section_margins) >= min(2, len(sections))
+        and all(value >= 0.06 for value in section_margins)
+    )
 
     # Never label the result highly reliable if independent extractors split
     # between a key and its relative major/minor.
@@ -646,6 +657,7 @@ def _key_analysis(sections: list[np.ndarray]) -> tuple[str, str, list[dict]]:
         winning_sections >= min(2, len(sections))
         and margin >= 0.025
         and relative_margin >= 0.045
+        and section_margin_ok
         and not mode_disagreement
         and not essentia_conflict
     ):
@@ -654,6 +666,8 @@ def _key_analysis(sections: list[np.ndarray]) -> tuple[str, str, list[dict]]:
         confidence = "требуется проверка — Essentia расходится с гармоническим анализом"
     elif relative_margin < 0.045 or mode_disagreement:
         confidence = "требуется проверка — относительные мажор/минор неразличимы уверенно"
+    elif not section_margin_ok:
+        confidence = "требуется проверка — близкие конкурирующие тональные центры в отдельных фрагментах"
     else:
         confidence = "требуется проверка — тональный центр неоднозначен"
 
