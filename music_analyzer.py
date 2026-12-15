@@ -503,7 +503,7 @@ def _key_analysis(sections: list[np.ndarray]) -> tuple[str, str, list[dict]]:
         adjusted[key] = (
             profile_score + 0.62 * root_score + 0.10 * triad_score
             + 0.018 * section_support + 0.025 * essentia_support
-            + 0.045 * chord_score
+            + 0.12 * chord_score
         )
 
     if not adjusted:
