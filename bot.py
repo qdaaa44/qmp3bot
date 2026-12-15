@@ -1,4 +1,5 @@
 import asyncio
+from concurrent.futures import ThreadPoolExecutor
 import logging
 import os
 import re
@@ -35,6 +36,10 @@ logging.basicConfig(
     level=logging.INFO,
 )
 log = logging.getLogger("qmp3")
+
+# Keep CPU-heavy analysis out of the download/conversion worker queue.
+DOWNLOAD_EXECUTOR = ThreadPoolExecutor(max_workers=2, thread_name_prefix="qmp3-download")
+ANALYSIS_EXECUTOR = ThreadPoolExecutor(max_workers=1, thread_name_prefix="qmp3-analysis")
 
 
 
@@ -392,7 +397,10 @@ async def analyze_telegram_audio(update: Update, context: ContextTypes.DEFAULT_T
             tg_file = await context.bot.get_file(media.file_id)
             await tg_file.download_to_drive(custom_path=local_path)
             await status.edit_text("Файл получен. Быстро анализирую BPM и тональность… ⚡")
-            bpm, key, confidence = await asyncio.to_thread(analyze_audio, local_path)
+            loop = asyncio.get_running_loop()
+            bpm, key, confidence = await loop.run_in_executor(
+                ANALYSIS_EXECUTOR, analyze_audio, local_path
+            )
         await status.edit_text(
             f"🎛️ Анализ Q.mp3 завершён\n\n"
             f"🥁 BPM: {bpm:.0f}\n"
@@ -424,14 +432,13 @@ async def handle_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
 
     try:
         with tempfile.TemporaryDirectory(prefix="qmp3_") as folder:
-            path, title, performer, thumbnail_path = await asyncio.to_thread(
-                download_mp3, url, folder, bitrate
+            loop = asyncio.get_running_loop()
+            path, title, performer, thumbnail_path = await loop.run_in_executor(
+                DOWNLOAD_EXECUTOR, download_mp3, url, folder, bitrate
             )
-            await status.edit_text("MP3 готов. Быстро определяю BPM и тональность… ⚡")
-            bpm, key, confidence = await asyncio.to_thread(analyze_audio, path)
-            await message.reply_text(
-                f"🎛️ Анализ бита\n🥁 BPM: {bpm:.0f}\n🎹 Тональность: {key}\n📊 Надёжность: {confidence}"
-            )
+            # Send the MP3 as soon as conversion finishes. BPM analysis is a
+            # separate step and must not delay delivery of the converted file.
+            await status.edit_text("MP3 готов. Отправляю файл… 🎧")
             with open(path, "rb") as audio:
                 if thumbnail_path:
                     with open(thumbnail_path, "rb") as thumbnail:
@@ -445,6 +452,20 @@ async def handle_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
                         audio=audio, title=title, performer=performer, filename="Q.mp3",
                         read_timeout=120, write_timeout=120, connect_timeout=30,
                     )
+            await status.edit_text("MP3 отправлен. Теперь отдельно определяю BPM и тональность… ⚡")
+            try:
+                bpm, key, confidence = await loop.run_in_executor(
+                    ANALYSIS_EXECUTOR, analyze_audio, path
+                )
+                await message.reply_text(
+                    f"🎛️ Анализ бита\\n🥁 BPM: {bpm:.0f}\\n🎹 Тональность: {key}\\n📊 Надёжность: {confidence}"
+                )
+            except Exception:
+                log.exception("BPM/key analysis failed after successful conversion")
+                await message.reply_text(
+                    "MP3 уже отправлен. Но анализ BPM и тональности не завершился — "
+                    "можешь прислать этот файл отдельно для повторного анализа."
+                )
         await status.delete()
     except Exception:
         log.exception("Conversion or analysis failed")
