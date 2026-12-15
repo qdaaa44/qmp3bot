@@ -571,7 +571,9 @@ async def analyze_telegram_audio(update: Update, context: ContextTypes.DEFAULT_T
             f"🎛️ Анализ Q.mp3 завершён\n\n"
             f"🥁 BPM: {result['bpm']:.0f}\n"
             f"🎹 Тональность: {result['key']}\n"
-            f"📊 Оценка: {confidence}"
+            + (f"↔️ Возможная относительная: {result['relative_key']}\n"
+               if "требуется проверка" in result["key_confidence"] else "")
+            + f"📊 Оценка: {confidence}"
         )
     except Exception:
         log.exception("Audio analysis failed")
@@ -651,8 +653,13 @@ async def handle_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
                         else:
                             await asyncio.sleep(2 ** attempt)
             else:
+                relative_line = (
+                    f"\n↔️ Возможная относительная: {result['relative_key']}"
+                    if "требуется проверка" in result["key_confidence"] else ""
+                )
                 result_text = (
-                    f"🎛️ Анализ бита\n🥁 BPM: {bpm:.0f}\n🎹 Тональность: {key}\n📊 Надёжность: {confidence}"
+                    f"🎛️ Анализ бита\n🥁 BPM: {bpm:.0f}\n🎹 Тональность: {key}"
+                    f"{relative_line}\n📊 Надёжность: {confidence}"
                 )
                 # Keep Telegram delivery errors separate from DSP/analyzer errors.
                 for attempt in range(3):
