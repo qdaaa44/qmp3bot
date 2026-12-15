@@ -264,6 +264,55 @@ def _tempo_analysis(sections: list[np.ndarray]) -> tuple[float, str, list[dict],
     return float(selected_bpm), confidence, ranked[:5], raw
 
 
+def _chord_key_evidence(chroma_frames: np.ndarray) -> dict[str, float]:
+    """Estimate key support from a time sequence of major/minor triad templates."""
+    from scipy.ndimage import median_filter
+
+    frames = np.asarray(chroma_frames, dtype=np.float64)
+    if frames.ndim != 2 or frames.shape[0] != 12 or frames.shape[1] < 4:
+        return {}
+    norms = np.linalg.norm(frames, axis=0)
+    valid = norms > 1e-8
+    if np.count_nonzero(valid) < 4:
+        return {}
+    frames = frames[:, valid] / norms[valid][None, :]
+    templates, labels = [], []
+    for root in range(12):
+        for mode, third in (("major", 4), ("minor", 3)):
+            template = np.zeros(12, dtype=np.float64)
+            template[root] = 1.0
+            template[(root + third) % 12] = 0.85
+            template[(root + 7) % 12] = 0.75
+            template /= np.linalg.norm(template)
+            templates.append(template)
+            labels.append((root, mode))
+    similarities = np.asarray(templates) @ frames
+    winners = median_filter(np.argmax(similarities, axis=0), size=5, mode="nearest")
+    counts = np.bincount(winners, minlength=len(labels)).astype(np.float64)
+    occupancy = {label: counts[i] / max(1.0, counts.sum())
+                 for i, label in enumerate(labels)}
+    result = {}
+    for tonic, note in enumerate(PITCH_NAMES):
+        roles = {
+            "major": (
+                (tonic, "major", 1.00), ((tonic + 7) % 12, "major", 0.65),
+                ((tonic + 5) % 12, "major", 0.35), ((tonic + 2) % 12, "minor", 0.20),
+                ((tonic + 9) % 12, "minor", 0.20),
+            ),
+            "minor": (
+                (tonic, "minor", 1.00), ((tonic + 7) % 12, "major", 0.55),
+                ((tonic + 5) % 12, "minor", 0.40), ((tonic + 8) % 12, "major", 0.30),
+                ((tonic + 10) % 12, "major", 0.25),
+            ),
+        }
+        for mode, chord_roles in roles.items():
+            result[f"{note} {mode}"] = sum(
+                occupancy.get((root, chord_mode), 0.0) * weight
+                for root, chord_mode, weight in chord_roles
+            )
+    return result
+
+
 def _key_analysis(sections: list[np.ndarray]) -> tuple[str, str, list[dict]]:
     """Estimate key with harmonic CQT, spectral chroma, bass roots and phrase endings.
 
@@ -286,6 +335,7 @@ def _key_analysis(sections: list[np.ndarray]) -> tuple[str, str, list[dict]]:
     section_winners: list[str] = []
     section_diagnostics: list[dict] = []
     essentia_votes: list[str] = []
+    chord_key_scores: dict[str, list[float]] = {}
 
     for section in sections:
         y = section.astype(np.float32)
@@ -310,6 +360,9 @@ def _key_analysis(sections: list[np.ndarray]) -> tuple[str, str, list[dict]]:
         full_cqt /= np.linalg.norm(full_cqt) + 1e-9
         full_cens /= np.linalg.norm(full_cens) + 1e-9
         full_chroma = 0.25 * full_stft + 0.50 * full_cqt + 0.25 * full_cens
+        # Chord timeline adds harmonic-function evidence for relative major/minor.
+        for chord_key, value in _chord_key_evidence(cqt_chroma).items():
+            chord_key_scores.setdefault(chord_key, []).append(float(value))
 
         try:
             lowpass = butter(4, 180.0, btype="lowpass", fs=SR, output="sos")
@@ -400,9 +453,11 @@ def _key_analysis(sections: list[np.ndarray]) -> tuple[str, str, list[dict]]:
         section_support = section_winners.count(key) / max(1, len(sections))
         essentia_support = essentia_votes.count(key) / max(1, len(sections) * len(KEY_PROFILES))
         triad_score = float(np.mean(triad_by_key.get(key, [0.0])))
+        chord_score = float(np.mean(chord_key_scores.get(key, [0.0])))
         adjusted[key] = (
             profile_score + 0.62 * root_score + 0.10 * triad_score
             + 0.018 * section_support + 0.025 * essentia_support
+            + 0.045 * chord_score
         )
 
     if not adjusted:
