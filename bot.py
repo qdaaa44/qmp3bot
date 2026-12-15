@@ -144,9 +144,15 @@ if YOUTUBE_COOKIES.strip():
         logging.getLogger("qmp3").info("YouTube cookies configured from Railway secret variable.")
     except Exception as cookie_error:
         # Never log raw cookie data or parser exceptions: they may contain values.
+        # Exception messages from our normalizer are structural only; never log cookie rows or values.
+        safe_reason = str(cookie_error)
+        if isinstance(cookie_error, json.JSONDecodeError):
+            safe_reason = f"Invalid JSON syntax at line {cookie_error.lineno}, column {cookie_error.colno}"
+        elif not isinstance(cookie_error, ValueError):
+            safe_reason = type(cookie_error).__name__
         logging.getLogger("qmp3").error(
-            "YouTube cookie export could not be normalized (%s).",
-            type(cookie_error).__name__
+            "YouTube cookie export could not be normalized (%s): %s",
+            type(cookie_error).__name__, safe_reason
         )
         YOUTUBE_COOKIE_FILE = None
 
