@@ -43,13 +43,32 @@ if YOUTUBE_COOKIES.strip():
     )
     if has_netscape_header:
         try:
+            # Some Cookie-Editor builds export an 8-column variant with an
+            # extra HttpOnly field. yt-dlp expects the 7-column Netscape format.
+            normalized_lines = []
+            for line in cookie_lines:
+                if not line.strip() or line.lstrip().startswith("#"):
+                    normalized_lines.append(line)
+                    continue
+                fields = line.split("\t")
+                if len(fields) == 8:
+                    http_only = fields[3].strip().lower() == "true"
+                    domain = fields[0]
+                    if http_only and not domain.startswith("#HttpOnly_"):
+                        domain = "#HttpOnly_" + domain
+                    fields = [domain, fields[1], fields[2], fields[4], fields[5], fields[6], fields[7]]
+                if len(fields) != 7:
+                    raise ValueError("Cookie export has an unsupported column count")
+                normalized_lines.append("\t".join(fields))
+
+            normalized_cookies = "\n".join(normalized_lines).rstrip() + "\n"
             cookie_handle = tempfile.NamedTemporaryFile(
                 mode="w", encoding="utf-8", newline="\n",
                 prefix="qmp3-youtube-", suffix=".cookies.txt", delete=False
             )
             try:
                 os.chmod(cookie_handle.name, 0o600)
-                cookie_handle.write(YOUTUBE_COOKIES.rstrip() + "\n")
+                cookie_handle.write(normalized_cookies)
                 cookie_handle.flush()
                 YOUTUBE_COOKIE_FILE = cookie_handle.name
             finally:
