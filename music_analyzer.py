@@ -319,7 +319,10 @@ def _chord_key_evidence(chroma_frames: np.ndarray) -> dict[str, float]:
                 ((tonic + 9) % 12, "minor", 0.20),
             ),
             "minor": (
-                (tonic, "minor", 1.00), ((tonic + 7) % 12, "major", 0.55),
+                # Natural-minor harmony includes its relative-major III chord.
+                # Count it as minor-key evidence, not only as the relative key's tonic.
+                (tonic, "minor", 1.00), ((tonic + 3) % 12, "major", 0.60),
+                ((tonic + 7) % 12, "major", 0.55),
                 ((tonic + 5) % 12, "minor", 0.40), ((tonic + 8) % 12, "major", 0.30),
                 ((tonic + 10) % 12, "major", 0.25),
             ),
