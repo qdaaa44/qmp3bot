@@ -27,72 +27,63 @@ def _norm(v):
 
 
 def _key_estimate(y):
-    """Krumhansl-Schmuckler key profile matching over a full-track STFT chroma.
+    """Fast 12-bin chroma key estimate from representative track sections.
 
-    This follows the documented, browser-style BPM Finder approach as closely
-    as possible from public information: FFT -> 12-bin pitch-class profile ->
-    correlation against all 24 major/minor tonal templates. The site's private
-    implementation is not published, so this is a compatible DSP approach,
-    not a byte-for-byte copy.
+    Avoids full-track HPSS: that decomposition was a major CPU bottleneck.
+    Three short sections retain intro/middle/outro coverage while keeping the
+    spectral workload bounded. Krumhansl-Kessler profiles still score all 24 keys.
     """
     if len(y) < SR * 8:
         return "не определена", "низкая — недостаточно гармонической информации"
 
-    # Use the whole track, but cap the analysis rate and FFT frame count for
-    # predictable runtime on longer files.
-    max_samples = SR * 180
-    if len(y) > max_samples:
-        # Evenly spaced slices preserve intro, middle and ending while limiting CPU.
-        width = SR * 60
+    # Analyze up to 3 x 14 seconds instead of decomposing the entire recording.
+    width = min(SR * 14, len(y))
+    if len(y) > width + SR * 2:
         starts = [0, max(0, (len(y) - width) // 2), max(0, len(y) - width)]
-        y = np.concatenate([y[s:s + width] for s in starts])
+    else:
+        starts = [0]
+    sections = [y[a:a + width] for a in starts]
+    section_chroma = []
 
-    # Remove percussion transients; key detection should be driven by pitched content.
-    harmonic, _ = librosa.effects.hpss(y)
-    if float(np.max(np.abs(harmonic))) < 1e-5:
-        return "не определена", "низкая — мало гармонической информации"
-
-    # 4096-point STFT, overlapping frames. This mirrors the common browser
-    # chroma pipeline while remaining efficient in NumPy/librosa.
     n_fft = 4096
     hop = 2048
-    spectrum = np.abs(librosa.stft(
-        harmonic.astype(np.float32), n_fft=n_fft, hop_length=hop,
-        window="hann", center=True
-    )).astype(np.float32)
     freqs = librosa.fft_frequencies(sr=SR, n_fft=n_fft)
     valid = (freqs >= 65.0) & (freqs <= 2200.0)
     freqs = freqs[valid]
-    spectrum = spectrum[valid, :]
-    if spectrum.size == 0:
-        return "не определена", "низкая — недостаточно гармонической информации"
-
-    # Fold spectral energy into 12 equal-tempered pitch classes around A4=440 Hz.
     midi = 69.0 + 12.0 * np.log2(np.maximum(freqs, 1e-8) / 440.0)
     nearest = np.rint(midi)
     cents = midi - nearest
-    # Gaussian weighting reduces leakage into neighbouring semitones.
     weights = np.exp(-0.5 * (cents / 0.22) ** 2).astype(np.float32)
-    pitch_classes = (nearest.astype(np.int32) % 12)
-    chroma = np.zeros(12, dtype=np.float64)
-    weighted = spectrum * weights[:, None]
-    for pc in range(12):
-        mask = pitch_classes == pc
-        if np.any(mask):
-            chroma[pc] = float(np.sum(weighted[mask]))
+    pitch_classes = nearest.astype(np.int32) % 12
 
-    if not np.any(chroma > 0):
+    for section in sections:
+        # Direct STFT is substantially cheaper than HPSS + STFT. Percussion
+        # leakage is controlled by averaging several musical sections.
+        spectrum = np.abs(librosa.stft(
+            section.astype(np.float32), n_fft=n_fft, hop_length=hop,
+            window="hann", center=True
+        )).astype(np.float32)[valid, :]
+        weighted = spectrum * weights[:, None]
+        chroma_part = np.zeros(12, dtype=np.float64)
+        for pc in range(12):
+            mask = pitch_classes == pc
+            if np.any(mask):
+                chroma_part[pc] = float(np.sum(weighted[mask]))
+        if np.any(chroma_part > 0):
+            section_chroma.append(chroma_part / max(float(chroma_part.sum()), 1e-10))
+
+    if not section_chroma:
         return "не определена", "низкая — недостаточно гармонической информации"
 
-    # Mild compression prevents a few loud resonances from dominating.
-    chroma = np.log1p(chroma)
+    # Equal-weight sections prevent a loud chorus from hiding the tonal center.
+    chroma = np.mean(section_chroma, axis=0)
+    chroma = np.log1p(chroma * 1000.0)
     chroma -= chroma.mean()
     norm = float(np.linalg.norm(chroma))
     if norm <= 1e-10:
         return "не определена", "низкая — гармония неоднозначна"
     chroma /= norm
 
-    # Krumhansl-Kessler tonal profiles; compare all 24 rotated templates.
     ks_major = np.array([6.35, 2.23, 3.48, 2.33, 4.38, 4.09,
                          2.52, 5.19, 2.39, 3.66, 2.29, 2.88], dtype=np.float64)
     ks_minor = np.array([6.33, 2.68, 3.52, 5.38, 2.60, 3.53,
@@ -102,22 +93,14 @@ def _key_estimate(y):
     for i, note in enumerate(KEY_NAMES):
         for mode, profile in (("major", ks_major), ("minor", ks_minor)):
             template = np.roll(profile, i)
-            template = template - template.mean()
-            template_norm = float(np.linalg.norm(template))
-            score = float(np.dot(chroma, template / max(template_norm, 1e-10)))
+            template -= template.mean()
+            score = float(np.dot(chroma, template / max(float(np.linalg.norm(template)), 1e-10)))
             ranked.append(((note, mode), score))
 
     ranked.sort(key=lambda item: item[1], reverse=True)
     best, top = ranked[0]
-    second, runner_up = ranked[1]
+    runner_up = ranked[1][1]
     margin = top - runner_up
-
-    # Confidence is based on the separation from the runner-up, not a fake
-    # probability. Relative major/minor ambiguity is explicitly conservative.
-    relative = (
-        (best[0], "minor") if best[1] == "major"
-        else (best[0], "major")
-    )
     relative_root_index = (KEY_NAMES.index(best[0]) + (9 if best[1] == "major" else 3)) % 12
     relative = (KEY_NAMES[relative_root_index], "minor" if best[1] == "major" else "major")
     relative_score = next((score for key, score in ranked if key == relative), -1.0)
@@ -129,7 +112,6 @@ def _key_estimate(y):
         confidence = "средняя"
     else:
         confidence = "низкая — возможна относительная тональность"
-
     return f"{best[0]} {best[1]}", confidence
 
 def _extract_peaks(env, sr, hop, method, max_peaks=8):
@@ -149,21 +131,23 @@ def _extract_peaks(env, sr, hop, method, max_peaks=8):
 
 
 def _tempo_analysis(y):
-    """Fast consensus tempo estimate from several representative excerpts."""
-    y2 = librosa.resample(y, orig_sr=SR, target_sr=TEMPO_SR)
-    duration = len(y2) / TEMPO_SR
-    # Three short excerpts catch changes between intro, groove and drop.
+    """Fast consensus tempo estimate; resample only the excerpts being analyzed."""
+    duration = len(y) / SR
     width = min(20.0, duration)
     if duration > width + 3:
         starts = [0.0, max(0.0, (duration - width) * 0.5), max(0.0, duration - width)]
     else:
         starts = [0.0]
+
     candidates = []
     for si, start in enumerate(starts):
-        a = int(start * TEMPO_SR)
-        section = y2[a:min(len(y2), a + int(width * TEMPO_SR))]
-        if len(section) < TEMPO_SR * 8:
+        a = int(start * SR)
+        section = y[a:min(len(y), a + int(width * SR))]
+        if len(section) < SR * 8:
             continue
+        # Resampling the whole song was wasteful; only the selected 20s windows
+        # are needed for tempo estimation.
+        section = librosa.resample(section, orig_sr=SR, target_sr=TEMPO_SR)
         env = librosa.onset.onset_strength(
             y=section, sr=TEMPO_SR, hop_length=HOP, aggregate=np.mean
         )
@@ -185,8 +169,6 @@ def _tempo_analysis(y):
     if not candidates:
         raise ValueError("Не удалось выделить устойчивую ритмическую сетку.")
 
-    # Score explicit tempo candidates; harmonic alternatives are retained,
-    # but a direct measured match gets a stronger vote to reduce octave errors.
     hypotheses = []
     for c in candidates:
         for factor in (0.5, 1.0, 2.0):
@@ -204,7 +186,7 @@ def _tempo_analysis(y):
             if delta < 1.8:
                 direct += weight
                 support += weight * np.exp(-0.5 * (delta / 1.2) ** 2)
-            elif abs(delta - 60.0) < 1.8 or abs(delta + 60.0) < 1.8:
+            elif abs(delta - 60.0) < 1.8:
                 support += weight * 0.22
         scored.append((support + direct * 0.8, h, direct))
     scored.sort(reverse=True)
