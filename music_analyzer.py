@@ -15,7 +15,7 @@ import essentia.standard as es
 SR = 44100
 MIN_AUDIO_SECONDS = 8.0
 SECTION_SECONDS = 12.0
-KEY_PROFILES = ("krumhansl",)  # One independent profile per excerpt; avoids 3x duplicate extraction.
+KEY_PROFILES = ("krumhansl", "edma", "bgate")  # Three genuinely different Essentia tonal profiles; consensus is preferred over a single vote.
 PITCH_NAMES = ("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
 ENHARMONIC = {
     "Db": "C#", "Eb": "D#", "Gb": "F#", "Ab": "G#", "Bb": "A#",
@@ -41,8 +41,8 @@ def _sections(audio: np.ndarray) -> list[np.ndarray]:
 
 
 def _key_sections(audio: np.ndarray) -> list[np.ndarray]:
-    """Use two separated 8-second excerpts to reduce expensive tonal DSP."""
-    width = min(len(audio), int(8.0 * SR))
+    """Use longer, separated excerpts: short 8-second windows often confuse relative keys."""
+    width = min(len(audio), int(16.0 * SR))
     if width == len(audio):
         return [audio]
     last = max(0, len(audio) - width)
@@ -515,7 +515,7 @@ def _key_analysis(sections: list[np.ndarray]) -> tuple[str, str, list[dict]]:
         ending_tonic_score = float(np.mean(ending_tonic_by_key.get(key, [0.0])))
         adjusted[key] = (
             profile_score + 0.62 * root_score + 0.10 * triad_score
-            + 0.018 * section_support + 0.025 * essentia_support
+            + 0.045 * section_support + 0.12 * essentia_support
             + 0.12 * chord_score + 0.10 * ending_tonic_score
         )
 
@@ -544,7 +544,7 @@ def _key_analysis(sections: list[np.ndarray]) -> tuple[str, str, list[dict]]:
                 continue
             checked_pairs.add(pair)
             pair_votes = essentia_votes.count(candidate_key) + essentia_votes.count(mate)
-            if pair_votes / vote_total >= 0.65:
+            if pair_votes / vote_total >= 0.60:
                 pair_keys = [key for key in (candidate_key, mate) if key in adjusted]
                 chosen = max(pair_keys, key=lambda key: (adjusted[key], essentia_votes.count(key)))
                 if pair_choice is None or pair_votes > pair_choice[0]:
@@ -668,7 +668,7 @@ def analyze_audio_detailed(audio_path: str) -> dict:
             )[:30],
             "key_hypotheses": key_hypotheses,
             "candidate_count": len(candidates),
-            "engine": "Essentia",
+            "engine": "Essentia multi-profile + librosa multi-chroma",
         }
     finally:
         wav.unlink(missing_ok=True)
