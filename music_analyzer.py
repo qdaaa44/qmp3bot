@@ -179,7 +179,7 @@ def _key_analysis(sections: list[np.ndarray]) -> tuple[str, str, list[dict]]:
         )
         cqt_chroma = librosa.feature.chroma_cqt(
             y=harmonic, sr=SR, hop_length=2048, fmin=librosa.note_to_hz("C1"),
-            n_bins=84, bins_per_octave=12
+            n_octaves=7, bins_per_octave=12
         )
         full_stft = np.mean(stft_chroma, axis=1)
         full_cqt = np.mean(cqt_chroma, axis=1)
@@ -192,7 +192,7 @@ def _key_analysis(sections: list[np.ndarray]) -> tuple[str, str, list[dict]]:
             bass_audio = sosfiltfilt(lowpass, y).astype(np.float32)
             bass_chroma_frames = librosa.feature.chroma_cqt(
                 y=bass_audio, sr=SR, hop_length=2048,
-                fmin=librosa.note_to_hz("C1"), n_bins=48, bins_per_octave=12
+                fmin=librosa.note_to_hz("C1"), n_octaves=4, bins_per_octave=12
             )
             # Emphasize sustained bass fundamentals, not short percussive hits.
             bass_chroma = np.mean(np.maximum(bass_chroma_frames, 0.0), axis=1)
