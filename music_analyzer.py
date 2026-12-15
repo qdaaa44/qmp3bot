@@ -603,6 +603,17 @@ def _key_analysis(sections: list[np.ndarray]) -> tuple[str, str, list[dict]]:
             pair_votes = essentia_votes.count(candidate_key) + essentia_votes.count(mate)
             if pair_votes / vote_total >= 0.60:
                 pair_keys = [key for key in (candidate_key, mate) if key in adjusted]
+                # Essentia may agree strongly on a relative-key pair that is
+                # contradicted by the harmonic timeline. Only let that vote
+                # choose the mode when the pair itself has section support
+                # and is competitive with the best overall tonal candidate.
+                pair_best_score = max(adjusted[key] for key in pair_keys)
+                pair_has_section_support = any(
+                    section_winners.count(key) > 0 for key in pair_keys
+                )
+                globally_competitive = pair_best_score >= ranked[0][1] - 0.04
+                if not pair_has_section_support or not globally_competitive:
+                    continue
                 chosen = max(pair_keys, key=lambda key: (adjusted[key], essentia_votes.count(key)))
                 if pair_choice is None or pair_votes > pair_choice[0]:
                     pair_choice = (pair_votes, chosen)
@@ -630,13 +641,17 @@ def _key_analysis(sections: list[np.ndarray]) -> tuple[str, str, list[dict]]:
     # Never label the result highly reliable if independent extractors split
     # between a key and its relative major/minor.
     mode_disagreement = relative_essentia > essentia_agreement
+    essentia_conflict = vote_total > 0 and essentia_agreement / vote_total < 0.50
     if (
         winning_sections >= min(2, len(sections))
         and margin >= 0.025
         and relative_margin >= 0.045
         and not mode_disagreement
+        and not essentia_conflict
     ):
         confidence = "высокая — CQT, бас, фрагменты и независимый анализ согласны"
+    elif essentia_conflict:
+        confidence = "требуется проверка — Essentia расходится с гармоническим анализом"
     elif relative_margin < 0.045 or mode_disagreement:
         confidence = "требуется проверка — относительные мажор/минор неразличимы уверенно"
     else:
