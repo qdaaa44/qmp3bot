@@ -512,6 +512,87 @@ async def set_quality(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
     )
 
 
+async def gemini_audio_second_opinion(audio_path: str):
+    """Optional, time-boxed Gemini opinion on a short audio excerpt; never blocks local analysis."""
+    if not GEMINI_API_KEY:
+        return None
+    clip_path = None
+    client = None
+    try:
+        from google import genai
+        from google.genai import types
+
+        def make_clip():
+            handle = tempfile.NamedTemporaryFile(prefix="qmp3-gemini-", suffix=".mp3", delete=False)
+            handle.close()
+            subprocess.run(
+                ["ffmpeg", "-y", "-ss", "0", "-i", audio_path, "-t", "12",
+                 "-vn", "-ac", "1", "-ar", "22050", "-b:a", "64k", handle.name],
+                check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                timeout=4,
+            )
+            return handle.name
+
+        clip_path = await asyncio.to_thread(make_clip)
+        audio_bytes = await asyncio.to_thread(Path(clip_path).read_bytes)
+        if not audio_bytes:
+            return None
+
+        client = genai.Client(api_key=GEMINI_API_KEY)
+        prompt = (
+            "Listen to this instrumental music beat. Estimate its main tempo in BPM "
+            "and musical key (tonic plus major/minor). Do not guess if unclear. "
+            "Return only JSON: {\"bpm\": number or null, \"key\": string or null, "
+            "\"confidence\": \"low\"|\"medium\"|\"high\", \"note\": string}. "
+            "Distinguish half-time/double-time carefully. This is music, not speech."
+        )
+        response = await asyncio.wait_for(
+            client.aio.models.generate_content(
+                model=os.getenv("GEMINI_AUDIO_MODEL", "gemini-2.5-flash"),
+                contents=[
+                    types.Part.from_text(text=prompt),
+                    types.Part.from_bytes(data=audio_bytes, mime_type="audio/mpeg"),
+                ],
+                config=types.GenerateContentConfig(
+                    temperature=0,
+                    max_output_tokens=120,
+                    response_mime_type="application/json",
+                ),
+            ),
+            timeout=5.0,
+        )
+        data = json.loads((response.text or "").strip())
+        bpm = data.get("bpm")
+        if bpm is not None:
+            bpm = float(bpm)
+            if not 30 <= bpm <= 300:
+                bpm = None
+        key = data.get("key")
+        if key is not None:
+            key = str(key).strip()[:32]
+            if not re.fullmatch(r"[A-G](?:#|b)?\s+(?:major|minor)", key, re.IGNORECASE):
+                key = None
+        if bpm is None and key is None:
+            return None
+        return {
+            "bpm": bpm,
+            "key": key,
+            "confidence": str(data.get("confidence", "unknown"))[:16],
+            "note": str(data.get("note", ""))[:100],
+        }
+    except Exception as exc:
+        log.info("Gemini audio second opinion unavailable: %s", type(exc).__name__)
+        return None
+    finally:
+        if client is not None:
+            try:
+                await client.aio.aclose()
+            except Exception:
+                pass
+        if clip_path:
+            Path(clip_path).unlink(missing_ok=True)
+
+
 async def analyze_telegram_audio(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     message = update.effective_message
     media = message.audio or message.voice or message.document
@@ -538,13 +619,42 @@ async def analyze_telegram_audio(update: Update, context: ContextTypes.DEFAULT_T
             tg_file = await context.bot.get_file(media.file_id)
             await tg_file.download_to_drive(custom_path=local_path)
             await status.edit_text("Файл получен. Быстро анализирую BPM и тональность… ⚡")
-            bpm, key, confidence = await asyncio.to_thread(analyze_audio, local_path)
+            local_task = asyncio.to_thread(analyze_audio, local_path)
+            gemini_task = gemini_audio_second_opinion(local_path)
+            local_result, gemini_result = await asyncio.gather(
+                local_task, gemini_task, return_exceptions=True
+            )
+            if isinstance(local_result, Exception):
+                raise local_result
+            bpm, key, confidence = local_result
+
+        second_opinion = ""
+        if isinstance(gemini_result, dict):
+            g_bpm = gemini_result.get("bpm")
+            g_key = gemini_result.get("key")
+            bpm_match = g_bpm is not None and abs(g_bpm - bpm) <= 2.0
+            key_match = g_key is not None and g_key.casefold() == key.casefold()
+            second_opinion = (
+                "\n\n🧠 Второе мнение Gemini (12 сек аудио):\n"
+                + (f"🥁 BPM: {g_bpm:.0f}" if g_bpm is not None else "🥁 BPM: не определён")
+            )
+            second_opinion += (
+                f"\n🎹 Тональность: {g_key or 'не определена'}"
+                f"\n🔎 Сверка: "
+                f"{'BPM совпал' if bpm_match else 'BPM расходится/нет оценки'}; "
+                f"{'тональность совпала' if key_match else 'тональность расходится/нет оценки'}"
+                "\n⚠️ Gemini — экспериментальная подсказка, не эталон."
+            )
+        elif GEMINI_API_KEY:
+            second_opinion = "\n\n🧠 Gemini не успел ответить за лимит времени — оставил основной анализ."
+
         await status.edit_text(
             f"🎛️ Анализ Q.mp3 завершён\n\n"
             f"🥁 BPM: {bpm:.0f}\n"
             f"🎹 Тональность: {key}\n"
-            f"📊 Оценка: {confidence}\n\n"
-            "Тональность оценивается несколькими методами. Если уверенность низкая, в бите может не хватать однозначной гармонии."
+            f"📊 Оценка: {confidence}"
+            f"{second_opinion}\n\n"
+            "Основной результат рассчитан локальным музыкальным анализатором."
         )
     except Exception:
         log.exception("Audio analysis failed")
