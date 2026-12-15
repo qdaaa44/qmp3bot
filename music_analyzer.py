@@ -14,7 +14,7 @@ import essentia.standard as es
 
 SR = 44100
 MIN_AUDIO_SECONDS = 8.0
-SECTION_SECONDS = 24.0
+SECTION_SECONDS = 12.0
 KEY_PROFILES = ("edma", "bgate", "krumhansl")
 PITCH_NAMES = ("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
 ENHARMONIC = {
@@ -34,7 +34,9 @@ def _sections(audio: np.ndarray) -> list[np.ndarray]:
     if width == len(audio):
         return [audio]
     last = max(0, len(audio) - width)
-    starts = sorted(set((0, last // 2, last)))
+    # Two well-separated excerpts provide temporal validation without the
+    # cost of analyzing three long, overlapping chunks.
+    starts = sorted(set((0, last)))
     return [audio[start:start + width] for start in starts]
 
 
@@ -76,6 +78,38 @@ def _tempo_candidates(section: np.ndarray, section_index: int) -> list[dict]:
                 "weight": 0.85,
                 "method": f"percival_{section_index}",
             })
+    except Exception:
+        pass
+
+    # Onset-envelope autocorrelation adds a genuinely different rhythm cue.
+    # It often recovers the faster pulse when a beat tracker reports half-time.
+    try:
+        import librosa
+        hop = 512
+        onset = librosa.onset.onset_strength(
+            y=section.astype(np.float32), sr=SR, hop_length=hop,
+            aggregate=np.median
+        )
+        onset = np.asarray(onset, dtype=np.float64)
+        if len(onset) > 24:
+            onset -= np.mean(onset)
+            ac = np.correlate(onset, onset, mode="full")[len(onset) - 1:]
+            if ac[0] > 1e-12:
+                ac /= ac[0]
+                min_lag = max(1, int(np.floor(60.0 * SR / (hop * 250.0))))
+                max_lag = min(len(ac) - 2, int(np.ceil(60.0 * SR / (hop * 40.0))))
+                peaks = []
+                for lag in range(min_lag + 1, max_lag):
+                    if ac[lag] >= ac[lag - 1] and ac[lag] >= ac[lag + 1]:
+                        bpm_value = 60.0 * SR / (hop * lag)
+                        peaks.append((float(ac[lag]), bpm_value))
+                for strength, bpm_value in sorted(peaks, reverse=True)[:5]:
+                    if 30.0 <= bpm_value <= 300.0:
+                        found.append({
+                            "bpm": bpm_value,
+                            "weight": max(0.20, min(1.15, 0.25 + 1.8 * strength)),
+                            "method": f"onset_autocorrelation_{section_index}",
+                        })
     except Exception:
         pass
     return found
@@ -124,7 +158,13 @@ def _tempo_analysis(sections: list[np.ndarray]) -> tuple[float, str, list[dict],
     ranked = []
     for cluster in clusters:
         members = cluster["members"]
-        score = sum(m["weight"] * (1.0 if m["direct"] else 0.65) for m in members)
+        # Direct estimates count most, but a strong independent onset-period
+        # peak can resolve a half-time estimate from a faster underlying pulse.
+        score = sum(
+            m["weight"] * (1.0 if m["direct"] else 0.65)
+            * (1.12 if m["method"].startswith("onset_autocorrelation") and m["direct"] else 1.0)
+            for m in members
+        )
         direct_methods = {m["method"].split("_")[0] for m in members if m["direct"]}
         section_ids = {m["method"].rsplit("_", 1)[-1] for m in members}
         ranked.append({
