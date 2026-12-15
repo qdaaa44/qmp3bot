@@ -169,6 +169,7 @@ def _key_analysis(sections: list[np.ndarray]) -> tuple[str, str, list[dict]]:
 
     names = ("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
     score_by_key: dict[str, list[float]] = {}
+    root_evidence: dict[str, list[float]] = {}
     section_winners: list[str] = []
     essentia_votes: list[str] = []
 
@@ -206,9 +207,10 @@ def _key_analysis(sections: list[np.ndarray]) -> tuple[str, str, list[dict]]:
                     corr = float(np.dot(chroma, rotated) / 12.0)
                     local_scores.setdefault(key, []).append(corr)
                     score_by_key.setdefault(key, []).append(corr)
+                    # Relative major/minor share the same notes. Add explicit\n                    # tonic evidence from the bass and full mix so the root,\n                    # not only the pitch-class collection, decides the mode.\n                    root_evidence.setdefault(key, []).append(\n                        float(0.72 * bass_chroma[tonic] + 0.28 * full_chroma[tonic])\n                    )
 
         section_rank = sorted(
-            ((key, float(np.mean(values))) for key, values in local_scores.items()),
+            ((key, float(np.mean(values)) + 0.16 * float(np.mean(root_evidence.get(key, [0.0]))))\n             for key, values in local_scores.items()),
             key=lambda item: item[1], reverse=True
         )
         if section_rank:
@@ -242,7 +244,8 @@ def _key_analysis(sections: list[np.ndarray]) -> tuple[str, str, list[dict]]:
     for key, score in ranked:
         vote_bonus = 0.012 * essentia_votes.count(key) / max(1, len(sections))
         section_bonus = 0.012 * section_winners.count(key) / max(1, len(sections))
-        adjusted[key] = score + vote_bonus + section_bonus
+        tonic_bonus = 0.16 * float(np.mean(root_evidence.get(key, [0.0])))
+        adjusted[key] = score + vote_bonus + section_bonus + tonic_bonus
     ranked = sorted(adjusted.items(), key=lambda item: item[1], reverse=True)
     winner, winner_score = ranked[0]
     runner_key, runner_score = ranked[1] if len(ranked) > 1 else ("", -1.0)
