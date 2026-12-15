@@ -548,7 +548,7 @@ async def gemini_audio_second_opinion(audio_path: str):
         )
         response = await asyncio.wait_for(
             client.aio.models.generate_content(
-                model=os.getenv("GEMINI_AUDIO_MODEL", "gemini-2.5-flash"),
+                model=os.getenv("GEMINI_AUDIO_MODEL", "gemini-3.5-flash-lite"),
                 contents=[
                     types.Part.from_text(text=prompt),
                     types.Part.from_bytes(data=audio_bytes, mime_type="audio/mpeg"),
