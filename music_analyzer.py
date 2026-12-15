@@ -27,43 +27,70 @@ def _norm(v):
 
 
 def _key_estimate(y):
-    # Use three separated excerpts so a long intro/outro cannot dominate.
-    max_len = 65 * SR
-    if len(y) > max_len:
-        part = max_len // 3
-        starts = np.linspace(0, len(y)-part, 3, dtype=int)
-        y = np.concatenate([y[s:s+part] for s in starts])
+    """Fast, multi-window key estimate using harmonic chroma from two methods."""
+    # A bounded, representative sample avoids spending time on long intros/outros.
+    duration = len(y) / SR
+    if duration > 48:
+        width = 24 * SR
+        starts = [int(duration * p) for p in (0.18, 0.52)]
+        chunks = [y[s:min(len(y), s + width)] for s in starts]
+        y = np.concatenate([c for c in chunks if len(c) >= 8 * SR])
     harmonic, _ = librosa.effects.hpss(y)
     if np.max(np.abs(harmonic)) < 1e-5:
         return "не определена", "низкая — мало гармонической информации"
-    tuning = librosa.estimate_tuning(y=harmonic, sr=SR)
-    reps = [
-        librosa.feature.chroma_cqt(y=harmonic, sr=SR, tuning=tuning, fmin=librosa.note_to_hz("C2"), n_octaves=6, hop_length=1024),
-        librosa.feature.chroma_cqt(y=harmonic, sr=SR, tuning=tuning, fmin=librosa.note_to_hz("C3"), n_octaves=5, hop_length=1024),
-        librosa.feature.chroma_stft(y=harmonic, sr=SR, tuning=tuning, hop_length=1024),
-    ]
-    keys = [(n,m) for n in KEY_NAMES for m in ("major","minor")]
-    all_scores = {k: [] for k in keys}; winners=[]
-    for chroma in reps:
-        # 15-second overlapping windows
-        win = max(1, int(15 * chroma.shape[1] / max(len(harmonic)/SR, 1e-6)))
-        starts = list(range(0, max(1, chroma.shape[1]-win+1), max(1,win//2)))
-        starts.append(max(0,chroma.shape[1]-win))
-        local={k:[] for k in keys}
-        for s in sorted(set(starts)):
-            v=_norm(np.mean(chroma[:,s:min(chroma.shape[1],s+win)],axis=1))
-            scores={}
-            for i,n in enumerate(KEY_NAMES):
-                scores[(n,"major")] = (np.dot(v,_norm(np.roll(MAJOR,i)))+np.dot(v,_norm(np.roll(TEMPERLEY_MAJOR,i))))/24
-                scores[(n,"minor")] = (np.dot(v,_norm(np.roll(MINOR,i)))+np.dot(v,_norm(np.roll(TEMPERLEY_MINOR,i))))/24
-            for k,val in scores.items(): local[k].append(float(val)); all_scores[k].append(float(val))
-        winners.append(max(((k,float(np.median(v))) for k,v in local.items()),key=lambda x:x[1])[0])
-    agg={k:float(np.median(v)) for k,v in all_scores.items()}
-    ranked=sorted(agg.items(),key=lambda x:x[1],reverse=True); best,score=ranked[0]
-    margin=score-ranked[1][1]; agree=sum(k==best for k in winners)/len(winners)
-    conf="высокая" if margin>=.075 and agree>=.67 else "средняя" if margin>=.035 and agree>=.33 else "низкая — гармония неоднозначна"
-    return f"{best[0]} {best[1]}", conf
 
+    # One CQT + one STFT chroma pass. Larger hop reduces CPU without
+    # materially affecting key estimation.
+    tuning = librosa.estimate_tuning(y=harmonic, sr=SR)
+    chroma_cqt = librosa.feature.chroma_cqt(
+        y=harmonic, sr=SR, tuning=tuning,
+        fmin=librosa.note_to_hz("C2"), n_octaves=6, hop_length=2048
+    )
+    chroma_stft = librosa.feature.chroma_stft(
+        y=harmonic, sr=SR, tuning=tuning, hop_length=2048
+    )
+    keys = [(n, m) for n in KEY_NAMES for m in ("major", "minor")]
+    scores = {k: [] for k in keys}
+    # Evaluate overlapping 12-second windows; median makes the result robust
+    # to a short intro, fill, or a single chord.
+    win = max(1, int(round(12 * SR / 2048)))
+    starts = list(range(0, max(1, chroma_cqt.shape[1] - win + 1), max(1, win // 2)))
+    starts.append(max(0, chroma_cqt.shape[1] - win))
+    winners = []
+    for s in sorted(set(starts)):
+        e = min(chroma_cqt.shape[1], s + win)
+        a = _norm(np.mean(chroma_cqt[:, s:e], axis=1))
+        b = _norm(np.mean(chroma_stft[:, s:e], axis=1))
+        v = _norm(0.65 * a + 0.35 * b)
+        local = {}
+        for i, n in enumerate(KEY_NAMES):
+            local[(n, "major")] = (
+                np.dot(v, _norm(np.roll(MAJOR, i))) * 0.6
+                + np.dot(v, _norm(np.roll(TEMPERLEY_MAJOR, i))) * 0.4
+            )
+            local[(n, "minor")] = (
+                np.dot(v, _norm(np.roll(MINOR, i))) * 0.6
+                + np.dot(v, _norm(np.roll(TEMPERLEY_MINOR, i))) * 0.4
+            )
+        for k, value in local.items():
+            scores[k].append(float(value))
+        winners.append(max(local.items(), key=lambda item: item[1])[0])
+
+    ranked = sorted(
+        ((k, float(np.median(v))) for k, v in scores.items() if v),
+        key=lambda item: item[1], reverse=True
+    )
+    if not ranked:
+        return "не определена", "низкая — недостаточно гармонической информации"
+    best, top = ranked[0]
+    margin = top - ranked[1][1]
+    agreement = sum(k == best for k in winners) / max(1, len(winners))
+    confidence = (
+        "высокая" if margin >= 0.12 and agreement >= 0.70
+        else "средняя" if margin >= 0.055 and agreement >= 0.40
+        else "низкая — гармония неоднозначна"
+    )
+    return f"{best[0]} {best[1]}", confidence
 
 def _extract_peaks(env, sr, hop, method, max_peaks=8):
     if len(env) < 10 or float(np.max(env)) <= 1e-9: return []
@@ -82,64 +109,94 @@ def _extract_peaks(env, sr, hop, method, max_peaks=8):
 
 
 def _tempo_analysis(y):
-    # Tempo is measured from full mix and percussive stem, and from several
-    # time windows. This reduces errors from intros, drops and melodic loops.
-    y2=librosa.resample(y,orig_sr=SR,target_sr=TEMPO_SR)
-    _, percussive=librosa.effects.hpss(y2)
-    signals=[("full",y2),("percussive",percussive)]
-    candidates=[]
-    for label,sig in signals:
-        duration=len(sig)/TEMPO_SR
-        sections=[sig]
-        if duration>24:
-            width=min(24.0,duration/2)
-            for start in (max(0,duration*.15),max(0,duration*.55)):
-                a=int(start*TEMPO_SR); b=min(len(sig),a+int(width*TEMPO_SR))
-                if b-a>TEMPO_SR*8: sections.append(sig[a:b])
-        for si,section in enumerate(sections):
-            env=librosa.onset.onset_strength(y=section,sr=TEMPO_SR,hop_length=HOP,aggregate=np.mean)
-            tag=f"{label}_part{si+1}"
-            candidates.extend(_extract_peaks(env,TEMPO_SR,HOP,"autocorr_"+tag))
-            try:
-                tempo,beats=librosa.beat.beat_track(onset_envelope=env,sr=TEMPO_SR,hop_length=HOP,trim=False,units="time")
-                val=float(np.asarray(tempo).reshape(-1)[0])
-                if 45<=val<=240:
-                    candidates.append({"bpm":val,"strength":min(1.0,len(beats)/12),"method":"beat_track_"+tag})
-            except Exception: pass
-            try:
-                plp=librosa.beat.plp(onset_envelope=env,sr=TEMPO_SR,hop_length=HOP)
-                candidates.extend(_extract_peaks(plp,TEMPO_SR,HOP,"plp_"+tag,max_peaks=4))
-            except Exception: pass
-    if not candidates: raise ValueError("Не удалось выделить устойчивую ритмическую сетку.")
-    # Cluster direct BPMs on a log scale; separately expose half/double-time
-    # interpretations. Never average 70 and 140 into a meaningless 105.
-    hypotheses=[]
-    for c in candidates:
-        for factor in (.5,1,2):
-            h=c["bpm"]*factor
-            if 55<=h<=200: hypotheses.append(h)
-    scored=[]
-    for h in hypotheses:
-        vote=0.0; direct=0
-        for c in candidates:
-            d=min(abs(60*np.log2((c["bpm"]*f)/h)) for f in (.5,1,2))
-            w=max(.08,min(1.0,c["strength"]))
-            vote += w*np.exp(-.5*(d/2.0)**2)
-            if abs(60*np.log2(c["bpm"]/h))<1.5: direct+=1
-        scored.append((vote+direct*.015,h,direct))
-    scored.sort(reverse=True)
-    # Deduplicate near-identical hypotheses and keep top 3 for Gemini.
-    ranked=[]
-    for score,h,direct in scored:
-        if all(abs(60*np.log2(h/x["bpm"]))>1.5 for x in ranked):
-            ranked.append({"bpm":round(float(h),2),"score":round(float(score),3),"direct_votes":int(direct)})
-        if len(ranked)==3: break
-    best=ranked[0]["bpm"]
-    spread=float(np.median([min(abs(60*np.log2((c["bpm"]*f)/best)) for f in (.5,1,2)) for c in candidates]))
-    methods=len({c["method"].split("_")[0] for c in candidates})
-    conf="высокая — методы и фрагменты согласны" if spread<1.5 and methods>=3 else "средняя — возможен half-time/double-time" if spread<3.5 else "низкая — ритм неоднозначен"
-    return best,conf,ranked,candidates
+    """Fast consensus tempo estimate from several representative excerpts."""
+    y2 = librosa.resample(y, orig_sr=SR, target_sr=TEMPO_SR)
+    duration = len(y2) / TEMPO_SR
+    # Three short excerpts catch changes between intro, groove and drop.
+    width = min(20.0, duration)
+    if duration > width + 3:
+        starts = [0.0, max(0.0, (duration - width) * 0.5), max(0.0, duration - width)]
+    else:
+        starts = [0.0]
+    candidates = []
+    for si, start in enumerate(starts):
+        a = int(start * TEMPO_SR)
+        section = y2[a:min(len(y2), a + int(width * TEMPO_SR))]
+        if len(section) < TEMPO_SR * 8:
+            continue
+        env = librosa.onset.onset_strength(
+            y=section, sr=TEMPO_SR, hop_length=HOP, aggregate=np.mean
+        )
+        candidates.extend(_extract_peaks(env, TEMPO_SR, HOP, f"autocorr_part{si+1}", max_peaks=6))
+        try:
+            tempo, beats = librosa.beat.beat_track(
+                onset_envelope=env, sr=TEMPO_SR, hop_length=HOP,
+                trim=False, units="frames"
+            )
+            value = float(np.asarray(tempo).reshape(-1)[0])
+            if 45 <= value <= 240 and len(beats) >= 4:
+                candidates.append({
+                    "bpm": value, "strength": min(1.0, len(beats) / 24),
+                    "method": f"beat_track_part{si+1}"
+                })
+        except Exception:
+            pass
 
+    if not candidates:
+        raise ValueError("Не удалось выделить устойчивую ритмическую сетку.")
+
+    # Score explicit tempo candidates; harmonic alternatives are retained,
+    # but a direct measured match gets a stronger vote to reduce octave errors.
+    hypotheses = []
+    for c in candidates:
+        for factor in (0.5, 1.0, 2.0):
+            value = c["bpm"] * factor
+            if 55 <= value <= 200:
+                hypotheses.append(value)
+
+    scored = []
+    for h in hypotheses:
+        support = 0.0
+        direct = 0.0
+        for c in candidates:
+            weight = max(0.05, min(1.0, c["strength"]))
+            delta = abs(60.0 * np.log2(c["bpm"] / h))
+            if delta < 1.8:
+                direct += weight
+                support += weight * np.exp(-0.5 * (delta / 1.2) ** 2)
+            elif abs(delta - 60.0) < 1.8 or abs(delta + 60.0) < 1.8:
+                support += weight * 0.22
+        scored.append((support + direct * 0.8, h, direct))
+    scored.sort(reverse=True)
+
+    ranked = []
+    for score, value, direct in scored:
+        if all(abs(60 * np.log2(value / item["bpm"])) > 2.0 for item in ranked):
+            ranked.append({
+                "bpm": round(float(value), 2),
+                "score": round(float(score), 3),
+                "direct_votes": round(float(direct), 2)
+            })
+        if len(ranked) >= 3:
+            break
+
+    best = ranked[0]["bpm"]
+    direct_support = ranked[0]["direct_votes"]
+    spread = float(np.median([
+        min(abs(60 * np.log2(c["bpm"] / best)),
+            abs(60 * np.log2((c["bpm"] * 2) / best)),
+            abs(60 * np.log2((c["bpm"] * 0.5) / best)))
+        for c in candidates
+    ]))
+    methods = len({c["method"].split("_")[0] for c in candidates})
+    confidence = (
+        "высокая — фрагменты и методы согласны"
+        if spread < 1.5 and direct_support >= 1.5 and methods >= 2
+        else "средняя — возможен half-time/double-time"
+        if spread < 3.5
+        else "низкая — ритм неоднозначен"
+    )
+    return best, confidence, ranked, candidates
 
 def analyze_audio_detailed(audio_path: str) -> dict:
     wav=Path(audio_path).with_suffix(".qmp3_analysis.wav")
