@@ -526,7 +526,7 @@ async def gemini_audio_second_opinion(audio_path: str):
             handle = tempfile.NamedTemporaryFile(prefix="qmp3-gemini-", suffix=".mp3", delete=False)
             handle.close()
             subprocess.run(
-                ["ffmpeg", "-y", "-ss", "0", "-i", audio_path, "-t", "12",
+                ["ffmpeg", "-y", "-ss", "0", "-i", audio_path, "-t", "25",
                  "-vn", "-ac", "1", "-ar", "22050", "-b:a", "64k", handle.name],
                 check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                 timeout=4,
@@ -559,7 +559,7 @@ async def gemini_audio_second_opinion(audio_path: str):
                     response_mime_type="application/json",
                 ),
             ),
-            timeout=5.0,
+            timeout=30.0,
         )
         data = json.loads((response.text or "").strip())
         bpm = data.get("bpm")
@@ -634,8 +634,8 @@ async def analyze_telegram_audio(update: Update, context: ContextTypes.DEFAULT_T
             bpm_match = g_bpm is not None and abs(g_bpm - bpm) <= 2.0
             key_match = g_key is not None and g_key.casefold() == key.casefold()
             log.info(
-                "Audio second-opinion comparison: bpm_match=%s key_match=%s",
-                bpm_match, key_match
+                "Audio second-opinion result: bpm=%s key=%s confidence=%s; bpm_match=%s key_match=%s",
+                g_bpm, g_key, gemini_result.get("confidence"), bpm_match, key_match
             )
 
         await status.edit_text(
