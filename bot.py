@@ -194,6 +194,12 @@ def download_mp3(url: str, folder_name: str, bitrate: str):
     output = str(folder / "%(id)s.%(ext)s")
     options = {
         "format": "bestaudio/best",
+        # Use the local bgutil HTTP provider started by start.sh.
+        "extractor_args": {
+            "youtubepot-bgutilhttp": {
+                "base_url": ["http://127.0.0.1:4416"],
+            },
+        },
         "outtmpl": output,
         "noplaylist": True,
         "quiet": True,
