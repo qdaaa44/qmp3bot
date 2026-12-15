@@ -190,22 +190,58 @@ def _tempo_analysis(sections: list[np.ndarray]) -> tuple[float, str, list[dict],
     ranked = []
     for cluster in clusters:
         members = cluster["members"]
-        # Direct estimates count most, but a strong independent onset-period
-        # peak can resolve a half-time estimate from a faster underlying pulse.
+
+        # Count each genuinely independent estimator only once per excerpt.
+        # RhythmExtractor's distribution can contain many near-duplicate
+        # estimates; summing them used to overwhelm agreement from Percival
+        # and onset autocorrelation and could select 93 instead of 140 BPM.
+        support_by_section: dict[str, dict[str, float]] = {}
+        for member in members:
+            if not member["direct"]:
+                continue
+            method = member["method"]
+            section_id = method.rsplit("_", 1)[-1]
+            if method.startswith(("rhythm_multifeature", "rhythm_distribution")):
+                family = "rhythm"
+            elif method.startswith("onset_autocorrelation"):
+                family = "onset"
+            elif method.startswith("percival"):
+                family = "percival"
+            elif method.startswith("librosa_tempo"):
+                family = "librosa"
+            else:
+                family = method.rsplit("_", 1)[0]
+            section_support = support_by_section.setdefault(section_id, {})
+            section_support[family] = max(
+                section_support.get(family, 0.0), float(member["weight"])
+            )
+
+        direct_methods = {
+            family
+            for section_support in support_by_section.values()
+            for family in section_support
+        }
+        supported_sections = {
+            section_id for section_id, support in support_by_section.items()
+            if support
+        }
+        # Reward independent agreement and repeatability before raw score.
+        # This prevents duplicate estimates from one algorithm becoming
+        # artificial votes while preserving estimator confidence as a tiebreak.
         score = sum(
-            m["weight"] * (1.0 if m["direct"] else 0.65)
-            * (1.12 if m["method"].startswith("onset_autocorrelation") and m["direct"] else 1.0)
-            for m in members
+            sum(section_support.values())
+            for section_support in support_by_section.values()
         )
-        direct_methods = {m["method"].split("_")[0] for m in members if m["direct"]}
-        section_ids = {m["method"].rsplit("_", 1)[-1] for m in members}
         ranked.append({
             "bpm": round(cluster["center"], 2),
             "score": round(float(score), 3),
             "direct_methods": len(direct_methods),
-            "sections": len(section_ids),
+            "sections": len(supported_sections),
         })
-    ranked.sort(key=lambda x: (x["score"], x["direct_methods"], x["sections"]), reverse=True)
+    ranked.sort(
+        key=lambda x: (x["direct_methods"], x["sections"], x["score"]),
+        reverse=True,
+    )
     best = ranked[0]
 
     # Resolve half-time ambiguity only when an independent onset peak at
