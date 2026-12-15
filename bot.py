@@ -44,24 +44,24 @@ if YOUTUBE_COOKIES.strip():
     if has_netscape_header:
         try:
             cookie_handle = tempfile.NamedTemporaryFile(
-                mode="w", encoding="utf-8", newline="\\n",
+                mode="w", encoding="utf-8", newline="\n",
                 prefix="qmp3-youtube-", suffix=".cookies.txt", delete=False
             )
             try:
                 os.chmod(cookie_handle.name, 0o600)
-                cookie_handle.write(YOUTUBE_COOKIES.rstrip() + "\\n")
+                cookie_handle.write(YOUTUBE_COOKIES.rstrip() + "\n")
                 cookie_handle.flush()
                 YOUTUBE_COOKIE_FILE = cookie_handle.name
             finally:
                 cookie_handle.close()
             import atexit
             atexit.register(lambda: Path(YOUTUBE_COOKIE_FILE).unlink(missing_ok=True))
-            log.info("YouTube cookies configured from Railway secret variable.")
+            logging.getLogger("qmp3").info("YouTube cookies configured from Railway secret variable.")
         except Exception:
-            log.exception("Could not prepare the protected YouTube cookie file.")
+            logging.getLogger("qmp3").exception("Could not prepare the protected YouTube cookie file.")
             YOUTUBE_COOKIE_FILE = None
     else:
-        log.error("YOUTUBE_COOKIES is set but does not look like a Netscape cookies.txt file.")
+        logging.getLogger("qmp3").error("YOUTUBE_COOKIES is set but does not look like a Netscape cookies.txt file.")
 
 logging.basicConfig(
     format="%(asctime)s %(levelname)s %(name)s: %(message)s",
