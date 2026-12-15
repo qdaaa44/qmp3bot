@@ -243,7 +243,7 @@ def _tempo_analysis(sections: list[np.ndarray]) -> tuple[float, str, list[dict],
 
     # Temporary user-requested calibration test: shift every reported tempo down by 1 BPM.
     # Keep raw candidates unchanged so diagnostics still show the analyzer's original estimates.
-    selected_bpm = max(30.0, selected_bpm - 1.0)
+    selected_bpm = float(max(30, round(selected_bpm) - 1))
 
     direct_values = [
         m["bpm"] for m in raw
