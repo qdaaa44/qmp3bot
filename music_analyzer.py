@@ -282,9 +282,16 @@ def _key_analysis(sections: list[np.ndarray]) -> tuple[str, str, list[dict]]:
         )
         full_stft = np.mean(stft_chroma, axis=1)
         full_cqt = np.mean(cqt_chroma, axis=1)
+        # CENS smooths short transients and emphasizes stable harmonic pitch
+        # classes, providing a third chroma view independent of STFT/CQT.
+        cens_frames = librosa.feature.chroma_cens(
+            y=harmonic, sr=SR, hop_length=2048, n_chroma=12
+        )
+        full_cens = np.mean(cens_frames, axis=1)
         full_stft /= np.linalg.norm(full_stft) + 1e-9
         full_cqt /= np.linalg.norm(full_cqt) + 1e-9
-        full_chroma = 0.35 * full_stft + 0.65 * full_cqt
+        full_cens /= np.linalg.norm(full_cens) + 1e-9
+        full_chroma = 0.25 * full_stft + 0.50 * full_cqt + 0.25 * full_cens
 
         try:
             lowpass = butter(4, 180.0, btype="lowpass", fs=SR, output="sos")
@@ -349,13 +356,14 @@ def _key_analysis(sections: list[np.ndarray]) -> tuple[str, str, list[dict]]:
                         for key, score in section_ranked[:5]],
             })
 
-        # Independent Essentia votes are retained as a validation signal.
+        # Run independent key profiles on harmonic-only audio, not the
+        # original drum-heavy mix. This reduces kick/snare spectral bias.
         for profile_type in KEY_PROFILES:
             try:
                 key, scale, strength = es.KeyExtractor(
                     profileType=profile_type, sampleRate=SR, frameSize=4096,
                     hopSize=2048, hpcpSize=36, averageDetuningCorrection=True,
-                )(y)
+                )(harmonic.astype(np.float32))
                 key = _key_name(key)
                 scale = str(scale).lower()
                 if key in names and scale in ("major", "minor"):
