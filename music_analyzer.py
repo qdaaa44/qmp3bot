@@ -324,8 +324,12 @@ def _key_analysis(sections: list[np.ndarray]) -> tuple[str, str, list[dict]]:
                 # Root strength in both harmonic mix and low-frequency CQT.
                 # The bass fundamental is a stronger clue to tonal center than
                 # a global chroma histogram, especially for relative keys.
+                # Tonal center needs stronger fundamental/bass evidence than
+                # a relative major whose third is prominent in the full mix.
+                # Keep harmonic chroma involved so a sub-bass note alone cannot
+                # dictate the answer.
                 local_roots.setdefault(key, []).append(
-                    float(0.55 * bass_chroma[tonic] + 0.45 * full_chroma[tonic])
+                    float(0.72 * bass_chroma[tonic] + 0.28 * full_chroma[tonic])
                 )
                 third = 3 if mode == "minor" else 4
                 triad_strength = (
@@ -342,7 +346,7 @@ def _key_analysis(sections: list[np.ndarray]) -> tuple[str, str, list[dict]]:
             root_evidence = float(np.mean(local_roots[key]))
             triad_evidence = float(np.mean(local_triads[key]))
             section_scores[key] = (
-                float(np.mean(values)) + 0.16 * root_evidence + 0.06 * triad_evidence
+                float(np.mean(values)) + 0.30 * root_evidence + 0.045 * triad_evidence
             )
             score_by_key.setdefault(key, []).append(float(np.mean(values)))
             root_by_key.setdefault(key, []).append(root_evidence)
@@ -379,7 +383,7 @@ def _key_analysis(sections: list[np.ndarray]) -> tuple[str, str, list[dict]]:
         essentia_support = essentia_votes.count(key) / max(1, len(sections) * len(KEY_PROFILES))
         triad_score = float(np.mean(triad_by_key.get(key, [0.0])))
         adjusted[key] = (
-            profile_score + 0.16 * root_score + 0.06 * triad_score
+            profile_score + 0.30 * root_score + 0.045 * triad_score
             + 0.018 * section_support + 0.025 * essentia_support
         )
 
@@ -454,6 +458,16 @@ def _key_analysis(sections: list[np.ndarray]) -> tuple[str, str, list[dict]]:
         "section_diagnostics": section_diagnostics,
         "essentia_votes": essentia_votes,
         "section_winners": section_winners,
+        "relative_mode_check": {
+            "winner": winner,
+            "relative_key": relative_key,
+            "winner_score": round(float(winner_score), 4),
+            "relative_score": round(float(relative_score), 4),
+            "winner_essentia_votes": essentia_agreement,
+            "relative_essentia_votes": relative_essentia,
+            "winner_sections": winning_sections,
+            "total_sections": len(sections),
+        },
     })
     return winner, confidence, summary
 
