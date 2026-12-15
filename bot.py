@@ -353,13 +353,24 @@ def download_mp3(url: str, folder_name: str, bitrate: str):
         "fragment_retries": 4,
         "extractor_retries": 3,
         "file_access_retries": 3,
-        "concurrent_fragment_downloads": 6,
+        "buffersize": 1024 * 1024,
+        "concurrent_fragment_downloads": 10,
+        "progress_hooks": [
+            lambda data: log.info("YT_DLP_DOWNLOAD_FINISHED status=%s", data.get("status"))
+            if data.get("status") in {"finished", "error"} else None,
+        ],
+        "postprocessor_hooks": [
+            lambda data: log.info("YT_DLP_POSTPROCESS stage=%s status=%s", data.get("postprocessor"), data.get("status")),
+        ],
     }
     if YOUTUBE_COOKIE_FILE:
         options["cookiefile"] = YOUTUBE_COOKIE_FILE
 
+    import time
+    conversion_started = time.monotonic()
     with yt_dlp.YoutubeDL(options) as ydl:
         info = ydl.extract_info(url, download=True)
+    log.info("YT_DLP_TOTAL_SECONDS elapsed=%.2f", time.monotonic() - conversion_started)
 
     video_id = str(info.get("id", "audio"))
     mp3_path = folder / f"{video_id}.mp3"
