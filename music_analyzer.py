@@ -197,18 +197,53 @@ def _tempo_analysis(sections: list[np.ndarray]) -> tuple[float, str, list[dict],
         })
     ranked.sort(key=lambda x: (x["score"], x["direct_methods"], x["sections"]), reverse=True)
     best = ranked[0]
-    direct_values = [m["bpm"] for m in raw if abs(60 * np.log2(m["bpm"] / best["bpm"])) <= 1.5]
+
+    # Resolve half-time ambiguity only when an independent onset peak at
+    # double tempo is stronger than the half-time peak in the same excerpt.
+    selected_bpm = float(best["bpm"])
+    octave_promoted = False
+    onset_items = [m for m in raw if m["method"].startswith("onset_autocorrelation")]
+    doubled_by_section = {}
+    base_by_section = {}
+    for item in onset_items:
+        section_id = item["method"].rsplit("_", 1)[-1]
+        value = float(item["bpm"])
+        if abs(60.0 * np.log2(value / (selected_bpm * 2.0))) <= 2.5:
+            doubled_by_section[section_id] = max(doubled_by_section.get(section_id, 0.0), float(item["weight"]))
+        if abs(60.0 * np.log2(value / selected_bpm)) <= 2.5:
+            base_by_section[section_id] = max(base_by_section.get(section_id, 0.0), float(item["weight"]))
+    supported_double_sections = [
+        section_id for section_id, weight in doubled_by_section.items()
+        if weight >= 0.50 and weight > base_by_section.get(section_id, 0.0) * 1.10
+    ]
+    if supported_double_sections:
+        selected_bpm *= 2.0
+        octave_promoted = True
+        ranked.insert(0, {
+            "bpm": round(selected_bpm, 2),
+            "score": round(float(best["score"]), 3),
+            "direct_methods": 1,
+            "sections": len(supported_double_sections),
+            "reason": "strong_direct_double_time_onset",
+        })
+
+    direct_values = [
+        m["bpm"] for m in raw
+        if abs(60 * np.log2(m["bpm"] / selected_bpm)) <= 2.5
+    ]
     spread = (
-        float(np.std([60 * np.log2(value / best["bpm"]) for value in direct_values]))
+        float(np.std([60 * np.log2(value / selected_bpm) for value in direct_values]))
         if len(direct_values) > 1 else 99.0
     )
-    if best["direct_methods"] >= 2 and best["sections"] >= min(2, len(sections)) and spread < 1.0:
+    if octave_promoted:
+        confidence = "требуется проверка — обнаружен сильный double-time импульс при half-time голосовании"
+    elif best["direct_methods"] >= 2 and best["sections"] >= min(2, len(sections)) and spread < 1.0:
         confidence = "высокая — независимые алгоритмы и фрагменты согласны"
     elif best["direct_methods"] >= 2:
         confidence = "требуется проверка — алгоритмы согласны не во всех фрагментах"
     else:
         confidence = "неоднозначный ритм — возможен half-time/double-time"
-    return float(best["bpm"]), confidence, ranked[:5], raw
+    return float(selected_bpm), confidence, ranked[:5], raw
 
 
 def _key_analysis(sections: list[np.ndarray]) -> tuple[str, str, list[dict]]:
@@ -345,7 +380,40 @@ def _key_analysis(sections: list[np.ndarray]) -> tuple[str, str, list[dict]]:
 
     ranked = sorted(adjusted.items(), key=lambda item: item[1], reverse=True)
     winner, winner_score = ranked[0]
-    runner_key, runner_score = ranked[1] if len(ranked) > 1 else ("", -1.0)
+
+    # If independent Essentia votes strongly identify one relative-key pair,
+    # choose the mode within that pair instead of an unrelated bass-biased key.
+    def relative_for(key: str) -> str:
+        note_name, key_mode = key.split()
+        offset = 3 if key_mode == "minor" else 9
+        relative_mode = "major" if key_mode == "minor" else "minor"
+        return f"{names[(names.index(note_name) + offset) % 12]} {relative_mode}"
+
+    vote_total = len(essentia_votes)
+    pair_choice = None
+    if vote_total:
+        checked_pairs = set()
+        for candidate_key in adjusted:
+            mate = relative_for(candidate_key)
+            pair = frozenset((candidate_key, mate))
+            if pair in checked_pairs or mate not in adjusted:
+                continue
+            checked_pairs.add(pair)
+            pair_votes = essentia_votes.count(candidate_key) + essentia_votes.count(mate)
+            if pair_votes / vote_total >= 0.65:
+                pair_keys = [key for key in (candidate_key, mate) if key in adjusted]
+                chosen = max(pair_keys, key=lambda key: (adjusted[key], essentia_votes.count(key)))
+                if pair_choice is None or pair_votes > pair_choice[0]:
+                    pair_choice = (pair_votes, chosen)
+
+    if pair_choice is not None:
+        winner = pair_choice[1]
+        winner_score = adjusted[winner]
+        mate = relative_for(winner)
+        runner_key = mate if mate in adjusted else ""
+        runner_score = adjusted.get(runner_key, -1.0)
+    else:
+        runner_key, runner_score = ranked[1] if len(ranked) > 1 else ("", -1.0)
     note, mode = winner.split()
     relative_key = (
         f"{names[(names.index(note) + 3) % 12]} major" if mode == "minor"
