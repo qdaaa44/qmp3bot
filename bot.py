@@ -564,16 +564,12 @@ async def analyze_telegram_audio(update: Update, context: ContextTypes.DEFAULT_T
             json.dumps(result["tempo_candidates"], ensure_ascii=False, separators=(",", ":")),
             json.dumps(result["key_hypotheses"], ensure_ascii=False, separators=(",", ":")),
         )
-        confidence = (
-            f"BPM: {result['bpm_confidence']}; тональность: {result['key_confidence']}"
-        )
         await status.edit_text(
             f"🎛️ Анализ Q.mp3 завершён\n\n"
             f"🥁 BPM: {result['bpm']:.0f}\n"
-            f"🎹 Тональность: {result['key']}\n"
-            + (f"↔️ Возможная относительная: {result['relative_key']}\n"
+            f"🎹 Тональность: {result['key']}"
+            + (f"\n↔️ Возможная относительная: {result['relative_key']}"
                if "требуется проверка" in result["key_confidence"] else "")
-            + f"📊 Оценка: {confidence}"
         )
     except Exception:
         log.exception("Audio analysis failed")
@@ -634,9 +630,6 @@ async def handle_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
                     json.dumps(result["key_hypotheses"], ensure_ascii=False, separators=(",", ":")),
                 )
                 bpm, key = result["bpm"], result["key"]
-                confidence = (
-                    f"BPM: {result['bpm_confidence']}; тональность: {result['key_confidence']}"
-                )
             except Exception:
                 log.exception("BPM/key analysis computation failed after successful YouTube conversion")
                 notice = (
@@ -659,7 +652,7 @@ async def handle_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
                 )
                 result_text = (
                     f"🎛️ Анализ бита\n🥁 BPM: {bpm:.0f}\n🎹 Тональность: {key}"
-                    f"{relative_line}\n📊 Надёжность: {confidence}"
+                    f"{relative_line}"
                 )
                 # Keep Telegram delivery errors separate from DSP/analyzer errors.
                 for attempt in range(3):
