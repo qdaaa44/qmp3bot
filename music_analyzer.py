@@ -27,69 +27,109 @@ def _norm(v):
 
 
 def _key_estimate(y):
-    """Fast, multi-window key estimate using harmonic chroma from two methods."""
-    # A bounded, representative sample avoids spending time on long intros/outros.
-    duration = len(y) / SR
-    if duration > 48:
-        width = 24 * SR
-        starts = [int(duration * p) for p in (0.18, 0.52)]
-        chunks = [y[s:min(len(y), s + width)] for s in starts]
-        y = np.concatenate([c for c in chunks if len(c) >= 8 * SR])
+    """Krumhansl-Schmuckler key profile matching over a full-track STFT chroma.
+
+    This follows the documented, browser-style BPM Finder approach as closely
+    as possible from public information: FFT -> 12-bin pitch-class profile ->
+    correlation against all 24 major/minor tonal templates. The site's private
+    implementation is not published, so this is a compatible DSP approach,
+    not a byte-for-byte copy.
+    """
+    if len(y) < SR * 8:
+        return "не определена", "низкая — недостаточно гармонической информации"
+
+    # Use the whole track, but cap the analysis rate and FFT frame count for
+    # predictable runtime on longer files.
+    max_samples = SR * 180
+    if len(y) > max_samples:
+        # Evenly spaced slices preserve intro, middle and ending while limiting CPU.
+        width = SR * 60
+        starts = [0, max(0, (len(y) - width) // 2), max(0, len(y) - width)]
+        y = np.concatenate([y[s:s + width] for s in starts])
+
+    # Remove percussion transients; key detection should be driven by pitched content.
     harmonic, _ = librosa.effects.hpss(y)
-    if np.max(np.abs(harmonic)) < 1e-5:
+    if float(np.max(np.abs(harmonic))) < 1e-5:
         return "не определена", "низкая — мало гармонической информации"
 
-    # One CQT + one STFT chroma pass. Larger hop reduces CPU without
-    # materially affecting key estimation.
-    tuning = librosa.estimate_tuning(y=harmonic, sr=SR)
-    chroma_cqt = librosa.feature.chroma_cqt(
-        y=harmonic, sr=SR, tuning=tuning,
-        fmin=librosa.note_to_hz("C2"), n_octaves=6, hop_length=2048
-    )
-    chroma_stft = librosa.feature.chroma_stft(
-        y=harmonic, sr=SR, tuning=tuning, hop_length=2048
-    )
-    keys = [(n, m) for n in KEY_NAMES for m in ("major", "minor")]
-    scores = {k: [] for k in keys}
-    # Evaluate overlapping 12-second windows; median makes the result robust
-    # to a short intro, fill, or a single chord.
-    win = max(1, int(round(12 * SR / 2048)))
-    starts = list(range(0, max(1, chroma_cqt.shape[1] - win + 1), max(1, win // 2)))
-    starts.append(max(0, chroma_cqt.shape[1] - win))
-    winners = []
-    for s in sorted(set(starts)):
-        e = min(chroma_cqt.shape[1], s + win)
-        a = _norm(np.mean(chroma_cqt[:, s:e], axis=1))
-        b = _norm(np.mean(chroma_stft[:, s:e], axis=1))
-        v = _norm(0.65 * a + 0.35 * b)
-        local = {}
-        for i, n in enumerate(KEY_NAMES):
-            local[(n, "major")] = (
-                np.dot(v, _norm(np.roll(MAJOR, i))) * 0.6
-                + np.dot(v, _norm(np.roll(TEMPERLEY_MAJOR, i))) * 0.4
-            )
-            local[(n, "minor")] = (
-                np.dot(v, _norm(np.roll(MINOR, i))) * 0.6
-                + np.dot(v, _norm(np.roll(TEMPERLEY_MINOR, i))) * 0.4
-            )
-        for k, value in local.items():
-            scores[k].append(float(value))
-        winners.append(max(local.items(), key=lambda item: item[1])[0])
-
-    ranked = sorted(
-        ((k, float(np.median(v))) for k, v in scores.items() if v),
-        key=lambda item: item[1], reverse=True
-    )
-    if not ranked:
+    # 4096-point STFT, overlapping frames. This mirrors the common browser
+    # chroma pipeline while remaining efficient in NumPy/librosa.
+    n_fft = 4096
+    hop = 2048
+    spectrum = np.abs(librosa.stft(
+        harmonic.astype(np.float32), n_fft=n_fft, hop_length=hop,
+        window="hann", center=True
+    )).astype(np.float32)
+    freqs = librosa.fft_frequencies(sr=SR, n_fft=n_fft)
+    valid = (freqs >= 65.0) & (freqs <= 2200.0)
+    freqs = freqs[valid]
+    spectrum = spectrum[valid, :]
+    if spectrum.size == 0:
         return "не определена", "низкая — недостаточно гармонической информации"
+
+    # Fold spectral energy into 12 equal-tempered pitch classes around A4=440 Hz.
+    midi = 69.0 + 12.0 * np.log2(np.maximum(freqs, 1e-8) / 440.0)
+    nearest = np.rint(midi)
+    cents = midi - nearest
+    # Gaussian weighting reduces leakage into neighbouring semitones.
+    weights = np.exp(-0.5 * (cents / 0.22) ** 2).astype(np.float32)
+    pitch_classes = (nearest.astype(np.int32) % 12)
+    chroma = np.zeros(12, dtype=np.float64)
+    weighted = spectrum * weights[:, None]
+    for pc in range(12):
+        mask = pitch_classes == pc
+        if np.any(mask):
+            chroma[pc] = float(np.sum(weighted[mask]))
+
+    if not np.any(chroma > 0):
+        return "не определена", "низкая — недостаточно гармонической информации"
+
+    # Mild compression prevents a few loud resonances from dominating.
+    chroma = np.log1p(chroma)
+    chroma -= chroma.mean()
+    norm = float(np.linalg.norm(chroma))
+    if norm <= 1e-10:
+        return "не определена", "низкая — гармония неоднозначна"
+    chroma /= norm
+
+    # Krumhansl-Kessler tonal profiles; compare all 24 rotated templates.
+    ks_major = np.array([6.35, 2.23, 3.48, 2.33, 4.38, 4.09,
+                         2.52, 5.19, 2.39, 3.66, 2.29, 2.88], dtype=np.float64)
+    ks_minor = np.array([6.33, 2.68, 3.52, 5.38, 2.60, 3.53,
+                         2.54, 4.75, 3.98, 2.69, 3.34, 3.17], dtype=np.float64)
+
+    ranked = []
+    for i, note in enumerate(KEY_NAMES):
+        for mode, profile in (("major", ks_major), ("minor", ks_minor)):
+            template = np.roll(profile, i)
+            template = template - template.mean()
+            template_norm = float(np.linalg.norm(template))
+            score = float(np.dot(chroma, template / max(template_norm, 1e-10)))
+            ranked.append(((note, mode), score))
+
+    ranked.sort(key=lambda item: item[1], reverse=True)
     best, top = ranked[0]
-    margin = top - ranked[1][1]
-    agreement = sum(k == best for k in winners) / max(1, len(winners))
-    confidence = (
-        "высокая" if margin >= 0.12 and agreement >= 0.70
-        else "средняя" if margin >= 0.055 and agreement >= 0.40
-        else "низкая — гармония неоднозначна"
+    second, runner_up = ranked[1]
+    margin = top - runner_up
+
+    # Confidence is based on the separation from the runner-up, not a fake
+    # probability. Relative major/minor ambiguity is explicitly conservative.
+    relative = (
+        (best[0], "minor") if best[1] == "major"
+        else (best[0], "major")
     )
+    relative_root_index = (KEY_NAMES.index(best[0]) + (9 if best[1] == "major" else 3)) % 12
+    relative = (KEY_NAMES[relative_root_index], "minor" if best[1] == "major" else "major")
+    relative_score = next((score for key, score in ranked if key == relative), -1.0)
+    relative_gap = top - relative_score
+
+    if margin >= 0.10 and relative_gap >= 0.08:
+        confidence = "высокая"
+    elif margin >= 0.045 and relative_gap >= 0.035:
+        confidence = "средняя"
+    else:
+        confidence = "низкая — возможна относительная тональность"
+
     return f"{best[0]} {best[1]}", confidence
 
 def _extract_peaks(env, sr, hop, method, max_peaks=8):
