@@ -1,5 +1,4 @@
 import asyncio
-from concurrent.futures import ThreadPoolExecutor
 import logging
 import os
 import re
@@ -36,10 +35,6 @@ logging.basicConfig(
     level=logging.INFO,
 )
 log = logging.getLogger("qmp3")
-
-# Keep CPU-heavy analysis out of the download/conversion worker queue.
-DOWNLOAD_EXECUTOR = ThreadPoolExecutor(max_workers=2, thread_name_prefix="qmp3-download")
-ANALYSIS_EXECUTOR = ThreadPoolExecutor(max_workers=1, thread_name_prefix="qmp3-analysis")
 
 
 
@@ -211,7 +206,6 @@ def download_mp3(url: str, folder_name: str, bitrate: str):
         "postprocessors": [
             {"key": "FFmpegExtractAudio", "preferredcodec": "mp3", "preferredquality": bitrate},
             {"key": "FFmpegMetadata"},
-            {"key": "EmbedThumbnail"},
         ],
         "socket_timeout": 30,
         "retries": 2,
@@ -397,10 +391,7 @@ async def analyze_telegram_audio(update: Update, context: ContextTypes.DEFAULT_T
             tg_file = await context.bot.get_file(media.file_id)
             await tg_file.download_to_drive(custom_path=local_path)
             await status.edit_text("Файл получен. Быстро анализирую BPM и тональность… ⚡")
-            loop = asyncio.get_running_loop()
-            bpm, key, confidence = await loop.run_in_executor(
-                ANALYSIS_EXECUTOR, analyze_audio, local_path
-            )
+            bpm, key, confidence = await asyncio.to_thread(analyze_audio, local_path)
         await status.edit_text(
             f"🎛️ Анализ Q.mp3 завершён\n\n"
             f"🥁 BPM: {bpm:.0f}\n"
@@ -430,14 +421,13 @@ async def handle_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
     status = await message.reply_text(f"Получил ссылку. Готовлю MP3 ({bitrate} kbps)… 🎧")
     await context.bot.send_chat_action(message.chat_id, ChatAction.UPLOAD_DOCUMENT)
 
+    # Конвертация и анализ разделены: сбой BPM не должен блокировать готовый MP3.
     try:
         with tempfile.TemporaryDirectory(prefix="qmp3_") as folder:
-            loop = asyncio.get_running_loop()
-            path, title, performer, thumbnail_path = await loop.run_in_executor(
-                DOWNLOAD_EXECUTOR, download_mp3, url, folder, bitrate
+            path, title, performer, thumbnail_path = await asyncio.to_thread(
+                download_mp3, url, folder, bitrate
             )
-            # Send the MP3 as soon as conversion finishes. BPM analysis is a
-            # separate step and must not delay delivery of the converted file.
+
             await status.edit_text("MP3 готов. Отправляю файл… 🎧")
             with open(path, "rb") as audio:
                 if thumbnail_path:
@@ -452,26 +442,35 @@ async def handle_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
                         audio=audio, title=title, performer=performer, filename="Q.mp3",
                         read_timeout=120, write_timeout=120, connect_timeout=30,
                     )
+
             await status.edit_text("MP3 отправлен. Теперь отдельно определяю BPM и тональность… ⚡")
             try:
-                bpm, key, confidence = await loop.run_in_executor(
-                    ANALYSIS_EXECUTOR, analyze_audio, path
-                )
+                bpm, key, confidence = await asyncio.to_thread(analyze_audio, path)
                 await message.reply_text(
-                    f"🎛️ Анализ бита\\n🥁 BPM: {bpm:.0f}\\n🎹 Тональность: {key}\\n📊 Надёжность: {confidence}"
+                    f"🎛️ Анализ бита\n🥁 BPM: {bpm:.0f}\n🎹 Тональность: {key}\n📊 Надёжность: {confidence}"
                 )
             except Exception:
-                log.exception("BPM/key analysis failed after successful conversion")
+                log.exception("BPM/key analysis failed after successful YouTube conversion")
                 await message.reply_text(
-                    "MP3 уже отправлен. Но анализ BPM и тональности не завершился — "
-                    "можешь прислать этот файл отдельно для повторного анализа."
+                    "✅ MP3 успешно готов и отправлен. Но анализ BPM/тональности сейчас не удался — "
+                    "конвертация при этом не пострадала. Можешь прислать аудио отдельно для повторного анализа."
                 )
+
         await status.delete()
-    except Exception:
-        log.exception("Conversion or analysis failed")
-        await status.edit_text(
-            "Не удалось обработать ссылку. Попробуй другое видео или отправь аудиофайл напрямую."
-        )
+    except Exception as exc:
+        log.exception("YouTube conversion or Telegram audio upload failed")
+        # В лог Railway попадёт исходная причина, а пользователю — отдельное понятное сообщение.
+        detail = str(exc).strip().replace("\n", " ")[:220]
+        suffix = f"\nПодробность: {detail}" if detail else ""
+        try:
+            await status.edit_text(
+                "Не удалось скачать или отправить MP3. Это уже ошибка конвертации/загрузки, "
+                "а не BPM-анализ." + suffix
+            )
+        except Exception:
+            await message.reply_text(
+                "Не удалось скачать или отправить MP3. Проверь логи Railway для точной причины." + suffix
+            )
 
 
 # ==================== КЬЮДА — ИИ-питомец ====================
