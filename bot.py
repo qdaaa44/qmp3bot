@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import json
 import os
 import re
 import subprocess
@@ -35,60 +36,119 @@ COVER_PATH = BASE_DIR / "QMP3_cover.png"
 YOUTUBE_COOKIES = os.getenv("YOUTUBE_COOKIES", "")
 YOUTUBE_COOKIE_FILE = None
 
-if YOUTUBE_COOKIES.strip():
-    cookie_lines = YOUTUBE_COOKIES.splitlines()
-    has_netscape_header = any(
-        line.strip() in {"# Netscape HTTP Cookie File", "# HTTP Cookie File"}
-        for line in cookie_lines[:5]
-    )
-    if has_netscape_header:
+
+def _cookie_json_to_netscape(raw: str) -> str:
+    """Convert common Cookie-Editor JSON exports to Netscape cookie format."""
+    data = json.loads(raw)
+    if isinstance(data, dict):
+        data = data.get("cookies", data.get("data", data))
+    if isinstance(data, dict):
+        # Some exporters wrap the array in a named property.
+        candidates = [value for value in data.values() if isinstance(value, list)]
+        if len(candidates) == 1:
+            data = candidates[0]
+    if not isinstance(data, list):
+        raise ValueError("JSON cookie export must contain a cookie list")
+
+    rows = ["# Netscape HTTP Cookie File"]
+    for cookie in data:
+        if not isinstance(cookie, dict):
+            continue
+        name, value = cookie.get("name"), cookie.get("value")
+        domain = cookie.get("domain")
+        if not all(isinstance(item, str) and item for item in (name, value, domain)):
+            continue
+        host_only = bool(cookie.get("hostOnly", False))
+        include_subdomains = not host_only
+        if include_subdomains and not domain.startswith("."):
+            domain = "." + domain
+        if host_only:
+            domain = domain.lstrip(".")
+        if bool(cookie.get("httpOnly", False)):
+            domain = "#HttpOnly_" + domain
+        path = cookie.get("path") if isinstance(cookie.get("path"), str) else "/"
+        secure = "TRUE" if bool(cookie.get("secure", False)) else "FALSE"
+        expiry = cookie.get("expirationDate", cookie.get("expires", 0))
         try:
-            # Some Cookie-Editor builds export an 8-column variant with an
-            # extra HttpOnly field. yt-dlp expects the 7-column Netscape format.
-            normalized_lines = []
-            for line in cookie_lines:
-                if not line.strip() or line.lstrip().startswith("#"):
-                    normalized_lines.append(line)
-                    continue
-                fields = line.split("\t")
-                if len(fields) == 8:
-                    http_only = fields[3].strip().lower() == "true"
-                    domain = fields[0]
-                    if http_only and not domain.startswith("#HttpOnly_"):
-                        domain = "#HttpOnly_" + domain
-                    fields = [domain, fields[1], fields[2], fields[4], fields[5], fields[6], fields[7]]
-                if len(fields) != 7:
-                    raise ValueError("Cookie export has an unsupported column count")
+            expiry = str(max(0, int(float(expiry or 0))))
+        except (TypeError, ValueError, OverflowError):
+            expiry = "0"
+        rows.append("\\t".join([
+            domain, "TRUE" if include_subdomains else "FALSE",
+            path or "/", secure, expiry, name, value
+        ]))
+    if len(rows) == 1:
+        raise ValueError("JSON export contained no usable cookies")
+    return "\\n".join(rows) + "\\n"
 
-                # Netscape requires the include-subdomains flag to agree with
-                # whether the domain starts with a dot. Cookie-Editor can
-                # export ".youtube.com" with FALSE, which Python rejects.
-                domain_for_check = fields[0]
-                if domain_for_check.startswith("#HttpOnly_"):
-                    domain_for_check = domain_for_check[len("#HttpOnly_"):]
-                fields[1] = "TRUE" if domain_for_check.startswith(".") else "FALSE"
-                normalized_lines.append("\t".join(fields))
 
-            normalized_cookies = "\n".join(normalized_lines).rstrip() + "\n"
-            cookie_handle = tempfile.NamedTemporaryFile(
-                mode="w", encoding="utf-8", newline="\n",
-                prefix="qmp3-youtube-", suffix=".cookies.txt", delete=False
-            )
-            try:
-                os.chmod(cookie_handle.name, 0o600)
-                cookie_handle.write(normalized_cookies)
-                cookie_handle.flush()
-                YOUTUBE_COOKIE_FILE = cookie_handle.name
-            finally:
-                cookie_handle.close()
-            import atexit
-            atexit.register(lambda: Path(YOUTUBE_COOKIE_FILE).unlink(missing_ok=True))
-            logging.getLogger("qmp3").info("YouTube cookies configured from Railway secret variable.")
-        except Exception:
-            logging.getLogger("qmp3").exception("Could not prepare the protected YouTube cookie file.")
-            YOUTUBE_COOKIE_FILE = None
-    else:
-        logging.getLogger("qmp3").error("YOUTUBE_COOKIES is set but does not look like a Netscape cookies.txt file.")
+def _normalize_youtube_cookies(raw: str) -> str:
+    """Accept Netscape 7/8-column and common Cookie-Editor JSON exports."""
+    stripped = raw.lstrip("\\ufeff \\t\\r\\n")
+    if stripped.startswith("{") or stripped.startswith("["):
+        return _cookie_json_to_netscape(stripped)
+
+    lines = stripped.splitlines()
+    header_index = next((
+        i for i, line in enumerate(lines[:10])
+        if line.strip() in {"# Netscape HTTP Cookie File", "# HTTP Cookie File"}
+    ), None)
+    if header_index is None:
+        raise ValueError("Unsupported cookie export; use Netscape or Cookie-Editor JSON")
+
+    normalized = ["# Netscape HTTP Cookie File"]
+    for line in lines[header_index + 1:]:
+        if not line.strip():
+            continue
+        if line.lstrip().startswith("#") and not line.startswith("#HttpOnly_"):
+            normalized.append(line)
+            continue
+        fields = line.split("\\t")
+        if len(fields) == 8:
+            # Cookie-Editor variant: domain, hostOnly, path, secure,
+            # httpOnly, expiry, name, value.
+            domain, host_only, path, secure, http_only, expiry, name, value = fields
+            if http_only.strip().lower() == "true" and not domain.startswith("#HttpOnly_"):
+                domain = "#HttpOnly_" + domain
+            fields = [domain, host_only, path, secure, expiry, name, value]
+        if len(fields) != 7:
+            raise ValueError("Unsupported Netscape cookie row")
+        domain = fields[0]
+        domain_check = domain[len("#HttpOnly_"):] if domain.startswith("#HttpOnly_") else domain
+        # Keep hostOnly semantics where possible, but fix inconsistent flags
+        # that cause Python's MozillaCookieJar parser to reject the file.
+        fields[1] = "TRUE" if domain_check.startswith(".") else "FALSE"
+        normalized.append("\\t".join(fields))
+    if len(normalized) == 1:
+        raise ValueError("Netscape export contained no cookie rows")
+    return "\\n".join(normalized) + "\\n"
+
+
+if YOUTUBE_COOKIES.strip():
+    try:
+        normalized_cookies = _normalize_youtube_cookies(YOUTUBE_COOKIES)
+        cookie_handle = tempfile.NamedTemporaryFile(
+            mode="w", encoding="utf-8", newline="\\n",
+            prefix="qmp3-youtube-", suffix=".cookies.txt", delete=False
+        )
+        try:
+            os.chmod(cookie_handle.name, 0o600)
+            cookie_handle.write(normalized_cookies)
+            cookie_handle.flush()
+            YOUTUBE_COOKIE_FILE = cookie_handle.name
+        finally:
+            cookie_handle.close()
+        import atexit
+        cookie_path = YOUTUBE_COOKIE_FILE
+        atexit.register(lambda: Path(cookie_path).unlink(missing_ok=True))
+        logging.getLogger("qmp3").info("YouTube cookies configured from Railway secret variable.")
+    except Exception as cookie_error:
+        # Never log raw cookie data or parser exceptions: they may contain values.
+        logging.getLogger("qmp3").error(
+            "YouTube cookie export could not be normalized (%s).",
+            type(cookie_error).__name__
+        )
+        YOUTUBE_COOKIE_FILE = None
 
 logging.basicConfig(
     format="%(asctime)s %(levelname)s %(name)s: %(message)s",
