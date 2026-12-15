@@ -15,7 +15,7 @@ import essentia.standard as es
 SR = 44100
 MIN_AUDIO_SECONDS = 8.0
 SECTION_SECONDS = 12.0
-KEY_PROFILES = ("edma", "bgate", "krumhansl")
+KEY_PROFILES = ("krumhansl",)  # One independent profile per excerpt; avoids 3x duplicate extraction.
 PITCH_NAMES = ("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
 ENHARMONIC = {
     "Db": "C#", "Eb": "D#", "Gb": "F#", "Ab": "G#", "Bb": "A#",
@@ -41,16 +41,12 @@ def _sections(audio: np.ndarray) -> list[np.ndarray]:
 
 
 def _key_sections(audio: np.ndarray) -> list[np.ndarray]:
-    """Sample three 8-second excerpts across the track for tonal validation.
-
-    This covers the beginning, middle and ending while keeping the total
-    analyzed audio at roughly the same 24 seconds as the former two 12s cuts.
-    """
+    """Use two separated 8-second excerpts to reduce expensive tonal DSP."""
     width = min(len(audio), int(8.0 * SR))
     if width == len(audio):
         return [audio]
     last = max(0, len(audio) - width)
-    starts = sorted(set((0, last // 2, last)))
+    starts = sorted(set((0, last)))
     return [audio[start:start + width] for start in starts]
 
 
