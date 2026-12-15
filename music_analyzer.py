@@ -207,6 +207,7 @@ def _key_analysis(sections: list[np.ndarray]) -> tuple[str, str, list[dict]]:
     names = ("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
     score_by_key: dict[str, list[float]] = {}
     root_by_key: dict[str, list[float]] = {}
+    triad_by_key: dict[str, list[float]] = {}
     section_winners: list[str] = []
     essentia_votes: list[str] = []
 
@@ -253,16 +254,29 @@ def _key_analysis(sections: list[np.ndarray]) -> tuple[str, str, list[dict]]:
                 corr = float(np.dot(standardized, np.roll(template, tonic)) / 12.0)
                 local_scores.setdefault(key, []).append(corr)
                 # Root strength in both harmonic mix and low-frequency CQT.
+                # The bass fundamental is a stronger clue to tonal center than
+                # a global chroma histogram, especially for relative keys.
                 local_roots.setdefault(key, []).append(
-                    float(0.78 * bass_chroma[tonic] + 0.22 * full_chroma[tonic])
+                    float(0.88 * bass_chroma[tonic] + 0.12 * full_chroma[tonic])
                 )
+                third = 3 if mode == "minor" else 4
+                triad_strength = (
+                    combined[tonic]
+                    + combined[(tonic + third) % 12]
+                    + combined[(tonic + 7) % 12]
+                ) / 3.0
+                triad_by_key.setdefault(key, []).append(float(triad_strength))
 
         # Weight profile consensus and root evidence within each excerpt.
         section_scores = {}
         for key, values in local_scores.items():
-            section_scores[key] = float(np.mean(values)) + 0.20 * float(np.mean(local_roots[key]))
+            root_evidence = float(np.mean(local_roots[key]))
+            triad_evidence = float(np.mean(triad_by_key[key]))
+            section_scores[key] = (
+                float(np.mean(values)) + 0.38 * root_evidence + 0.10 * triad_evidence
+            )
             score_by_key.setdefault(key, []).append(float(np.mean(values)))
-            root_by_key.setdefault(key, []).append(float(np.mean(local_roots[key])))
+            root_by_key.setdefault(key, []).append(root_evidence)
         if section_scores:
             section_winners.append(max(section_scores, key=section_scores.get))
 
@@ -286,7 +300,11 @@ def _key_analysis(sections: list[np.ndarray]) -> tuple[str, str, list[dict]]:
         root_score = float(np.mean(root_by_key.get(key, [0.0])))
         section_support = section_winners.count(key) / max(1, len(sections))
         essentia_support = essentia_votes.count(key) / max(1, len(sections) * len(KEY_PROFILES))
-        adjusted[key] = profile_score + 0.20 * root_score + 0.018 * section_support + 0.012 * essentia_support
+        triad_score = float(np.mean(triad_by_key.get(key, [0.0])))
+        adjusted[key] = (
+            profile_score + 0.38 * root_score + 0.10 * triad_score
+            + 0.018 * section_support + 0.012 * essentia_support
+        )
 
     if not adjusted:
         return "не определена", "не удалось получить устойчивый тональный профиль", []
