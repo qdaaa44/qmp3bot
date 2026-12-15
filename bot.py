@@ -73,18 +73,18 @@ def _cookie_json_to_netscape(raw: str) -> str:
             expiry = str(max(0, int(float(expiry or 0))))
         except (TypeError, ValueError, OverflowError):
             expiry = "0"
-        rows.append("\\t".join([
+        rows.append("\t".join([
             domain, "TRUE" if include_subdomains else "FALSE",
             path or "/", secure, expiry, name, value
         ]))
     if len(rows) == 1:
         raise ValueError("JSON export contained no usable cookies")
-    return "\\n".join(rows) + "\\n"
+    return "\n".join(rows) + "\n"
 
 
 def _normalize_youtube_cookies(raw: str) -> str:
     """Accept Netscape 7/8-column and common Cookie-Editor JSON exports."""
-    stripped = raw.lstrip("\\ufeff \\t\\r\\n")
+    stripped = raw.lstrip("\ufeff \t\r\n")
     if stripped.startswith("{") or stripped.startswith("["):
         return _cookie_json_to_netscape(stripped)
 
@@ -103,7 +103,7 @@ def _normalize_youtube_cookies(raw: str) -> str:
         if line.lstrip().startswith("#") and not line.startswith("#HttpOnly_"):
             normalized.append(line)
             continue
-        fields = line.split("\\t")
+        fields = line.split("\t")
         if len(fields) == 8:
             # Cookie-Editor variant: domain, hostOnly, path, secure,
             # httpOnly, expiry, name, value.
@@ -118,17 +118,17 @@ def _normalize_youtube_cookies(raw: str) -> str:
         # Keep hostOnly semantics where possible, but fix inconsistent flags
         # that cause Python's MozillaCookieJar parser to reject the file.
         fields[1] = "TRUE" if domain_check.startswith(".") else "FALSE"
-        normalized.append("\\t".join(fields))
+        normalized.append("\t".join(fields))
     if len(normalized) == 1:
         raise ValueError("Netscape export contained no cookie rows")
-    return "\\n".join(normalized) + "\\n"
+    return "\n".join(normalized) + "\n"
 
 
 if YOUTUBE_COOKIES.strip():
     try:
         normalized_cookies = _normalize_youtube_cookies(YOUTUBE_COOKIES)
         cookie_handle = tempfile.NamedTemporaryFile(
-            mode="w", encoding="utf-8", newline="\\n",
+            mode="w", encoding="utf-8", newline="\n",
             prefix="qmp3-youtube-", suffix=".cookies.txt", delete=False
         )
         try:
@@ -610,7 +610,7 @@ async def handle_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
                             await asyncio.sleep(2 ** attempt)
             else:
                 result_text = (
-                    f"🎛️ Анализ бита\\n🥁 BPM: {bpm:.0f}\\n🎹 Тональность: {key}\\n📊 Надёжность: {confidence}"
+                    f"🎛️ Анализ бита\n🥁 BPM: {bpm:.0f}\n🎹 Тональность: {key}\n📊 Надёжность: {confidence}"
                 )
                 # Keep Telegram delivery errors separate from DSP/analyzer errors.
                 for attempt in range(3):
