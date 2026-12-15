@@ -30,6 +30,39 @@ URL_RE = re.compile(r"https?://[^\s]+", re.IGNORECASE)
 BASE_DIR = Path(__file__).resolve().parent
 COVER_PATH = BASE_DIR / "QMP3_cover.png"
 
+# Optional owner-provided YouTube cookies. The secret is supplied only through
+# Railway Variables; it is never committed, printed, or sent to Telegram.
+YOUTUBE_COOKIES = os.getenv("YOUTUBE_COOKIES", "")
+YOUTUBE_COOKIE_FILE = None
+
+if YOUTUBE_COOKIES.strip():
+    cookie_lines = YOUTUBE_COOKIES.splitlines()
+    has_netscape_header = any(
+        line.strip() in {"# Netscape HTTP Cookie File", "# HTTP Cookie File"}
+        for line in cookie_lines[:5]
+    )
+    if has_netscape_header:
+        try:
+            cookie_handle = tempfile.NamedTemporaryFile(
+                mode="w", encoding="utf-8", newline="\\n",
+                prefix="qmp3-youtube-", suffix=".cookies.txt", delete=False
+            )
+            try:
+                os.chmod(cookie_handle.name, 0o600)
+                cookie_handle.write(YOUTUBE_COOKIES.rstrip() + "\\n")
+                cookie_handle.flush()
+                YOUTUBE_COOKIE_FILE = cookie_handle.name
+            finally:
+                cookie_handle.close()
+            import atexit
+            atexit.register(lambda: Path(YOUTUBE_COOKIE_FILE).unlink(missing_ok=True))
+            log.info("YouTube cookies configured from Railway secret variable.")
+        except Exception:
+            log.exception("Could not prepare the protected YouTube cookie file.")
+            YOUTUBE_COOKIE_FILE = None
+    else:
+        log.error("YOUTUBE_COOKIES is set but does not look like a Netscape cookies.txt file.")
+
 logging.basicConfig(
     format="%(asctime)s %(levelname)s %(name)s: %(message)s",
     level=logging.INFO,
@@ -229,6 +262,9 @@ def download_mp3(url: str, folder_name: str, bitrate: str):
         "file_access_retries": 3,
         "concurrent_fragment_downloads": 6,
     }
+    if YOUTUBE_COOKIE_FILE:
+        options["cookiefile"] = YOUTUBE_COOKIE_FILE
+
     with yt_dlp.YoutubeDL(options) as ydl:
         info = ydl.extract_info(url, download=True)
 
