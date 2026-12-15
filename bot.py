@@ -591,7 +591,28 @@ async def handle_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
 
     bitrate = context.user_data.get("bitrate", DEFAULT_BITRATE)
     status = await message.reply_text(f"Получил ссылку. Готовлю MP3 ({bitrate} kbps)… 🎧")
-    await context.bot.send_chat_action(message.chat_id, ChatAction.UPLOAD_DOCUMENT)
+
+    async def safe_status_edit(text: str) -> bool:
+        # Telegram may briefly be unreachable; status updates must never abort
+        # a successful conversion or audio upload.
+        for attempt in range(3):
+            try:
+                await status.edit_text(text, read_timeout=20, write_timeout=20, connect_timeout=10)
+                return True
+            except Exception:
+                if attempt == 2:
+                    log.warning("Telegram status edit failed; continuing job without status update", exc_info=True)
+                else:
+                    await asyncio.sleep(1 + attempt)
+        return False
+
+    try:
+        await context.bot.send_chat_action(
+            message.chat_id, ChatAction.UPLOAD_DOCUMENT,
+            read_timeout=20, write_timeout=20, connect_timeout=10
+        )
+    except Exception:
+        log.warning("Telegram upload chat action failed; continuing conversion", exc_info=True)
 
     # Конвертация и анализ разделены: сбой BPM не должен блокировать готовый MP3.
     try:
@@ -600,7 +621,7 @@ async def handle_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
                 download_mp3, url, folder, bitrate
             )
 
-            await status.edit_text("MP3 готов. Отправляю файл… 🎧")
+            await safe_status_edit("MP3 готов. Отправляю файл… 🎧")
             with open(path, "rb") as audio:
                 if thumbnail_path:
                     with open(thumbnail_path, "rb") as thumbnail:
@@ -615,7 +636,7 @@ async def handle_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
                         read_timeout=120, write_timeout=120, connect_timeout=30,
                     )
 
-            await status.edit_text("MP3 отправлен. Теперь отдельно определяю BPM и тональность… ⚡")
+            await safe_status_edit("MP3 отправлен. Теперь отдельно определяю BPM и тональность… ⚡")
             try:
                 result = await asyncio.to_thread(analyze_audio_detailed, path)
                 log.info(
@@ -667,7 +688,10 @@ async def handle_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
                         else:
                             await asyncio.sleep(2 ** attempt)
 
-        await status.delete()
+        try:
+            await status.delete()
+        except Exception:
+            log.warning("Telegram status deletion failed; job already completed", exc_info=True)
     except Exception as exc:
         # yt-dlp may include full cookie rows and values in Netscape parse errors.
         # Never echo those secrets into Railway logs or Telegram messages.
