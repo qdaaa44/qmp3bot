@@ -109,34 +109,45 @@ def _tempo_candidates(section: np.ndarray, section_index: int) -> list[dict]:
     modulation = np.abs(np.fft.rfft(windowed, n=fft_size)) ** 2
     modulation_freqs = np.fft.rfftfreq(fft_size, d=1.0 / frame_rate)
 
-    # Score a tempo using its fundamental and first three harmonics. A small
-    # local maximum search tolerates tempo drift and finite FFT resolution.
+    # Score each candidate from normalized energy at its first four
+    # harmonics. Add beat-period autocorrelation as an accent check: when a
+    # half-time candidate has nearly the same harmonic energy but a clearly
+    # stronger full-beat pulse, prefer the musically accented slower tempo.
     bpm_grid = np.arange(40.0, 250.0001, 0.25)
     scores = np.zeros_like(bpm_grid)
+    modulation_peak = max(float(np.max(modulation)), 1e-12)
     for harmonic, weight in ((1, 1.0), (2, 0.75), (3, 0.50), (4, 0.35)):
         target_freqs = bpm_grid * harmonic / 60.0
         peak_values = np.zeros_like(target_freqs)
-        background_values = np.zeros_like(target_freqs)
         for i, target in enumerate(target_freqs):
             radius = max(0.025, target * 0.012)
             left = np.searchsorted(modulation_freqs, max(0.0, target - radius))
             right = np.searchsorted(modulation_freqs, target + radius, side="right")
             if right > left:
                 peak_values[i] = float(np.max(modulation[left:right]))
-            # Compare each peak with nearby modulation energy, excluding its
-            # immediate neighborhood, to avoid rewarding broad spectral tilt.
-            outer_left = np.searchsorted(modulation_freqs, max(0.0, target - 0.35))
-            outer_right = np.searchsorted(modulation_freqs, target + 0.35, side="right")
-            local = np.concatenate((
-                modulation[outer_left:max(outer_left, left - 1)],
-                modulation[min(outer_right, right + 1):outer_right],
-            ))
-            background_values[i] = (
-                float(np.median(local)) if len(local) else 1e-12
-            )
-        scores += weight * np.log1p(
-            peak_values / np.maximum(background_values, 1e-12)
-        )
+        scores += weight * peak_values / modulation_peak
+
+    autocorrelation = np.correlate(onset, onset, mode="full")[len(onset) - 1:]
+    autocorrelation /= max(float(autocorrelation[0]), 1e-12)
+    beat_lags = np.rint(frame_rate * 60.0 / bpm_grid).astype(int)
+    valid_lags = beat_lags < len(autocorrelation)
+    beat_strength = np.zeros_like(scores)
+    beat_strength[valid_lags] = autocorrelation[beat_lags[valid_lags]]
+    scores += 2.5 * beat_strength
+
+    # Resolve a close half/double-time tie by checking alternating beat accents.
+    # A true half-time grid has stronger energy at its full beat interval than
+    # at the intervening subdivision; an even double-time pulse does not.
+    for i, bpm in enumerate(bpm_grid):
+        if bpm < 80.0:
+            continue
+        half_bpm = bpm / 2.0
+        half_index = int(round((half_bpm - bpm_grid[0]) / 0.25))
+        if not (0 <= half_index < len(bpm_grid)):
+            continue
+        if scores[half_index] >= scores[i] * 0.85:
+            if beat_strength[half_index] > beat_strength[i] + 0.03:
+                scores[half_index] *= 1.15
 
     peaks, _ = find_peaks(scores, distance=6, prominence=0.02)
     if len(peaks) == 0:
