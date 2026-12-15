@@ -207,10 +207,16 @@ def _key_analysis(sections: list[np.ndarray]) -> tuple[str, str, list[dict]]:
                     corr = float(np.dot(chroma, rotated) / 12.0)
                     local_scores.setdefault(key, []).append(corr)
                     score_by_key.setdefault(key, []).append(corr)
-                    # Relative major/minor share the same notes. Add explicit\n                    # tonic evidence from the bass and full mix so the root,\n                    # not only the pitch-class collection, decides the mode.\n                    root_evidence.setdefault(key, []).append(\n                        float(0.72 * bass_chroma[tonic] + 0.28 * full_chroma[tonic])\n                    )
+                    # Relative major/minor share the same notes. Add explicit
+                    # tonic evidence from the bass and full mix so the root,
+                    # not only the pitch-class collection, decides the mode.
+                    root_evidence.setdefault(key, []).append(
+                        float(0.72 * bass_chroma[tonic] + 0.28 * full_chroma[tonic])
+                    )
 
         section_rank = sorted(
-            ((key, float(np.mean(values)) + 0.16 * float(np.mean(root_evidence.get(key, [0.0]))))\n             for key, values in local_scores.items()),
+            ((key, float(np.mean(values)) + 0.16 * float(np.mean(root_evidence.get(key, [0.0]))))
+             for key, values in local_scores.items()),
             key=lambda item: item[1], reverse=True
         )
         if section_rank:
