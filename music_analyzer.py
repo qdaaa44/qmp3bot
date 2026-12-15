@@ -360,7 +360,7 @@ def _key_analysis(sections: list[np.ndarray]) -> tuple[str, str, list[dict]]:
             root_evidence = float(np.mean(local_roots[key]))
             triad_evidence = float(np.mean(local_triads[key]))
             section_scores[key] = (
-                float(np.mean(values)) + 0.30 * root_evidence + 0.045 * triad_evidence
+                float(np.mean(values)) + 0.62 * root_evidence + 0.10 * triad_evidence
             )
             score_by_key.setdefault(key, []).append(float(np.mean(values)))
             root_by_key.setdefault(key, []).append(root_evidence)
@@ -397,7 +397,7 @@ def _key_analysis(sections: list[np.ndarray]) -> tuple[str, str, list[dict]]:
         essentia_support = essentia_votes.count(key) / max(1, len(sections) * len(KEY_PROFILES))
         triad_score = float(np.mean(triad_by_key.get(key, [0.0])))
         adjusted[key] = (
-            profile_score + 0.30 * root_score + 0.045 * triad_score
+            profile_score + 0.62 * root_score + 0.10 * triad_score
             + 0.018 * section_support + 0.025 * essentia_support
         )
 
