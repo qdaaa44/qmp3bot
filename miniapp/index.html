@@ -199,21 +199,30 @@
   .send { width: 2.75rem; background: #e85d2a; color: #1a0c06; font-weight: 700; }
   .send:disabled { opacity: .4; }
 
-  .stage.vinyl-scene::after {
-    content:"♫"; position:absolute; z-index:4; left:73%; top:53%;
-    width:clamp(54px,15%,88px); aspect-ratio:1; display:grid; place-items:center;
-    border-radius:12px; color:#e7c49b; font-size:clamp(25px,7vw,42px);
-    background:radial-gradient(circle at center,#171311 0 8%,#b78a5d 9% 11%,#29211d 12% 58%,#090807 60% 100%);
-    border:3px solid #9c7655; box-shadow:0 5px 16px #0009;
-    animation:vinyl-spin 2.4s linear infinite;
+  .vinyl-player {
+    position:absolute; z-index:2; left:68%; bottom:.65rem; width:clamp(108px,34%,174px);
+    aspect-ratio:1.42; opacity:0; pointer-events:none; transform:translateX(-50%) translateY(12px) scale(.92);
+    transition:left 1.15s cubic-bezier(.22,.72,.18,1), bottom .55s ease, opacity .35s ease, transform .55s ease;
+    filter:drop-shadow(0 7px 8px rgba(0,0,0,.42));
   }
-  .stage.vinyl-scene::before {
-    content:""; position:absolute; z-index:3; left:70%; top:49%;
-    width:clamp(64px,18%,104px); aspect-ratio:1; border-radius:14px;
-    background:#60452f; border:2px solid #b38a61; opacity:.95;
-    box-shadow:0 7px 15px #0008;
+  .vinyl-player.active { opacity:1; transform:translateX(-50%) translateY(0) scale(1); }
+  .vinyl-player img { display:block; width:100%; height:100%; object-fit:contain; }
+  .vinyl-player.carrying { bottom:4.15rem; transform:translateX(-50%) rotate(-7deg) scale(.76); }
+  .vinyl-player.playing { bottom:.65rem; transform:translateX(-50%) scale(1.035); }
+  .vinyl-disc {
+    position:absolute; left:42%; top:9%; width:43%; aspect-ratio:1; border-radius:50%;
+    opacity:0; pointer-events:none; border:1px solid rgba(230,210,180,.55);
+    background:repeating-radial-gradient(circle at center,#171514 0 2px,#292522 3px 4px,#0b0a09 5px 7px);
+    box-shadow:inset 0 0 0 2px rgba(0,0,0,.55),0 1px 5px #0008;
+  }
+  .vinyl-player.playing .vinyl-disc { opacity:.96; animation:vinyl-spin 2.4s linear infinite; }
+  .vinyl-player.playing::after {
+    content:""; position:absolute; right:7%; top:15%; width:26%; height:3px;
+    background:#c7a47a; border-radius:9px; transform:rotate(25deg); transform-origin:right center;
+    box-shadow:0 0 2px #1a100b;
   }
   @keyframes vinyl-spin { to { transform:rotate(360deg); } }
+  @media (max-width:380px) { .vinyl-player { width:clamp(96px,36%,145px); } }
 </style>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600&family=Syne:wght@700&display=swap">
 </head>
@@ -223,6 +232,10 @@
   <p class="sub">Q.mp3. Говорю про музыку и веду в меню бота.</p>
   <div class="stage" id="stage" aria-label="Комната Кьюды">
     <div class="room-label" id="roomLabel">КОМНАТА КЬЮДЫ · НОЧЬ</div>
+    <div class="vinyl-player" id="vinylPlayer" aria-hidden="true">
+      <img src="pet/qmp3_vinyl_turntable_transparent.png" alt="">
+      <span class="vinyl-disc"></span>
+    </div>
     <div class="art-scene" id="artScene" aria-hidden="true"><div class="easel-wood"></div><div class="canvas-board"><img class="canvas-art-image" alt="Рисунок Кьюды" src="data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%201206%201178%22%3E%3Cdefs%3E%3CradialGradient%20id%3D%22y%22%3E%3Cstop%20stop-color%3D%22%23ffd33c%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%23eeb21c%22%2F%3E%3C%2FradialGradient%3E%3C%2Fdefs%3E%3Cg%20font-family%3D%22Comic%20Sans%20MS%2C%20Trebuchet%20MS%2C%20sans-serif%22%20font-weight%3D%22700%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cg%20font-size%3D%22170%22%3E%3Ctext%20x%3D%22105%22%20y%3D%22160%22%20fill%3D%22%23df101b%22%20stroke%3D%22%23df101b%22%20stroke-width%3D%228%22%3E%D0%9A%3C%2Ftext%3E%3Ctext%20x%3D%22270%22%20y%3D%22160%22%20fill%3D%22%23a5f2e7%22%20stroke%3D%22%23a5f2e7%22%20stroke-width%3D%227%22%3E%D1%8C%3C%2Ftext%3E%3Ctext%20x%3D%22385%22%20y%3D%22160%22%20fill%3D%22%23b9f500%22%20stroke%3D%22%23b9f500%22%20stroke-width%3D%227%22%3E%D1%8E%3C%2Ftext%3E%3Ctext%20x%3D%22525%22%20y%3D%22150%22%20fill%3D%22%23f3a916%22%20stroke%3D%22%23f3a916%22%20stroke-width%3D%228%22%3E%D0%B4%3C%2Ftext%3E%3Ctext%20x%3D%22650%22%20y%3D%22160%22%20fill%3D%22%232453e9%22%20stroke%3D%22%232453e9%22%20stroke-width%3D%228%22%3E%D0%B0%3C%2Ftext%3E%3C%2Fg%3E%3Cpath%20d%3D%22M600%201000%20C470%20950%20180%20730%20180%20480%20C180%20250%20380%20160%20600%20270%20C820%20160%201020%20250%201020%20480%20C1020%20730%20730%20950%20600%201000Z%22%20fill%3D%22url(%23y)%22%20stroke%3D%22%23eab31d%22%20stroke-width%3D%2210%22%2F%3E%3Cg%20fill%3D%22%23090508%22%3E%3Cellipse%20cx%3D%22430%22%20cy%3D%22410%22%20rx%3D%2270%22%20ry%3D%2276%22%2F%3E%3Cellipse%20cx%3D%22780%22%20cy%3D%22410%22%20rx%3D%2262%22%20ry%3D%2272%22%2F%3E%3Cellipse%20cx%3D%22430%22%20cy%3D%22590%22%20rx%3D%2266%22%20ry%3D%2265%22%2F%3E%3Cellipse%20cx%3D%22780%22%20cy%3D%22590%22%20rx%3D%2258%22%20ry%3D%2264%22%2F%3E%3C%2Fg%3E%3Cpath%20d%3D%22M300%20700%20C385%20880%20810%20890%20900%20700%22%20fill%3D%22none%22%20stroke%3D%22%23090508%22%20stroke-width%3D%2248%22%2F%3E%3Cg%20fill%3D%22none%22%20stroke%3D%22%23df101b%22%20stroke-width%3D%2228%22%3E%3Ccircle%20cx%3D%2280%22%20cy%3D%221030%22%20r%3D%2220%22%20fill%3D%22%23df101b%22%2F%3E%3Cpath%20d%3D%22M140%201020l42%2048m-42%200l42-48M60%201110l100%200m-90-14v28m22-28v28m22-28v28m22-28v28m22-28v28%22%2F%3E%3C%2Fg%3E%3Ctext%20x%3D%22775%22%20y%3D%221140%22%20font-size%3D%22130%22%20fill%3D%22%23a4f3e8%22%20stroke%3D%22%23a4f3e8%22%20stroke-width%3D%225%22%3EHELLO%3C%2Ftext%3E%3C%2Fg%3E%3C%2Fsvg%3E"></div><div class="brush-tip"></div><div class="art-caption">НОВАЯ РАБОТА</div></div>
     <div class="pet idle" id="pet" style="left:72%" role="button" tabindex="0" aria-label="Погладить Кьюду"><img id="sprite" alt="Кьюда" draggable="false" src="pet/idle.png"></div>
   </div>
@@ -305,6 +318,12 @@ const roomStage = document.getElementById("stage");
 const lampBtn = document.getElementById("lampBtn");
 const windowBtn = document.getElementById("windowBtn");
 const recordBtn = document.getElementById("recordBtn");
+const vinylPlayer = document.getElementById("vinylPlayer");
+let vinylCarrying = false;
+function placeVinyl(percent, carrying = false) {
+  vinylPlayer.style.left = Math.max(12, Math.min(88, percent)) + "%";
+  vinylPlayer.classList.toggle("carrying", carrying);
+}
 const MOSCOW_TIME_ZONE = "Europe/Moscow";
 function moscowHourAndTime() {
   const parts = new Intl.DateTimeFormat("ru-RU", {
@@ -390,6 +409,7 @@ function go(dest) {
   x = dest;
   pet.style.left = x + "%";
   pet.style.setProperty("--face", face);
+  if (vinylCarrying) placeVinyl(x - 13, true);
   return travelMs;
 }
 function wait(ms) { return new Promise((resolve) => setTimeout(resolve, ms)); }
@@ -429,24 +449,48 @@ async function paintPicture() {
 
 
 async function listenToVinyl() {
+  // Кьюда идёт к музыкальному уголку и забирает настоящий PNG-проигрыватель.
+  vinylPlayer.classList.remove("active", "playing", "carrying");
+  placeVinyl(ROOM_SPOTS.vinyl, false);
   show("walk", "walk");
-  const travel = go(ROOM_SPOTS.vinyl);
-  say("Кьюда выбрал пластинку. Сейчас будет музыка…");
-  await wait(travel + 180);
-  roomStage.classList.add("vinyl-scene");
+  const toPlayer = go(ROOM_SPOTS.vinyl);
+  say("Кьюда заметил проигрыватель. Сейчас перенесёт его поближе…");
+  await wait(toPlayer + 250);
+
+  vinylPlayer.classList.add("active");
+  await wait(420);
+  vinylCarrying = true;
+  placeVinyl(x - 13, true);
+  show("happy", "eat");
+  say("Подхватил проигрыватель. Осторожно несёт его на свободное место.");
+  await wait(650);
+
+  show("walk", "walk");
+  const toFloor = go(ROOM_SPOTS.rug + 5);
+  await wait(toFloor + 250);
+  vinylCarrying = false;
+  placeVinyl(ROOM_SPOTS.rug + 5, false);
+  vinylPlayer.classList.remove("carrying");
+  await wait(520);
+  vinylPlayer.classList.add("playing");
   recordPlaying = true;
+  syncRoom();
   show("sway", "sway");
-  say(pick(["Поставил любимую пластинку. Хороший звук…", "Вот это грув. Можно слушать бесконечно.", "Кьюда устроил себе маленький музыкальный перерыв."]));
-  await wait(7200);
+  say(pick(["Пластинка пошла… Вот это тёплый звук.", "Кьюда устроился рядом и слушает любимый винил.", "Игла опустилась. Теперь можно просто ловить грув."]));
+  await wait(7600);
+
   show("dance", "dance");
-  say("Кьюда тихонько пританцовывает под винил.");
-  await wait(2800);
-  roomStage.classList.remove("vinyl-scene");
+  say("Кьюда тихонько кивает и пританцовывает под музыку.");
+  await wait(3200);
+
+  vinylPlayer.classList.remove("playing", "active");
   recordPlaying = false;
+  syncRoom();
   show("walk", "walk");
   const back = go(ROOM_SPOTS.desk);
-  say("Пластинка закончилась. Возвращаюсь к делам.");
-  await wait(back + 150);
+  say("Снял пластинку, убрал проигрыватель и возвращается к делам.");
+  await wait(back + 180);
+  placeVinyl(ROOM_SPOTS.vinyl, false);
   show("idle", "idle");
 }
 
