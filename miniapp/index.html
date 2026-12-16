@@ -391,10 +391,10 @@ async function sleepInBed(duration = 12000) {
 }
 
 async function paintPicture() {
-  show("walk", "walk"); const travel = go(ROOM_SPOTS.paint); say("Кьюда решил заняться искусством. Сейчас будет шедевр."); await wait(travel + 120);
+  show("walk", "walk"); const travel = go(ROOM_SPOTS.paint); line.textContent = "Кьюда решил заняться искусством. Сейчас будет шедевр."; await wait(travel + 120);
   show("idle", "paint"); roomStage.classList.remove("painting-scene"); void roomStage.offsetWidth; roomStage.classList.add("painting-scene");
-  say("Сначала портрет… теперь добавим кое-что от себя."); await wait(7200);
-  roomStage.classList.remove("painting-scene"); show("excited", "excited"); say("Готово! Кьюда считает, что смайлик сделал портрет лучше."); await wait(1100);
+  line.textContent = "Сначала портрет… теперь добавим кое-что от себя."; await wait(7200);
+  roomStage.classList.remove("painting-scene"); show("excited", "excited"); line.textContent = "Готово! Кьюда считает, что смайлик сделал портрет лучше."; await wait(1100);
   show("idle", "idle"); await wait(1800);
 }
 
@@ -444,6 +444,14 @@ async function live() {
 
 async function talk(text) {
   if (!text || busy) return;
+  const command = text.trim().toLocaleLowerCase("ru-RU").replace(/[.!?,;:]+$/g, "");
+  if (["рисуй", "нарисуй", "порисуй", "давай рисуй", "нарисуй что-нибудь"].includes(command)) {
+    busy = true; hold = Date.now() + 16000; interactionHold = hold;
+    line.textContent = "Кьюда услышал команду и уже ищет кисти…";
+    try { await paintPicture(); }
+    finally { busy = false; hold = Date.now() + 5000; interactionHold = Date.now() + 2500; }
+    return;
+  }
   busy = true; hold = Date.now() + 28000; show("idle", "idle"); line.textContent = "…";
   try {
     const response = await fetch("/api/kuda-chat", {
