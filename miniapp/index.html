@@ -464,7 +464,8 @@ async function live() {
     if (night) {
       await sleepInBed(12000); await wait(2400); continue;
     }
-    if (roll < 0.16) { await paintPicture(); await wait(1800); continue; }\n    if (roll < 0.25) { await listenToVinyl(); await wait(2200); continue; }
+    if (roll < 0.16) { await paintPicture(); await wait(1800); continue; }
+    if (roll < 0.25) { await listenToVinyl(); await wait(2200); continue; }
     if (roll < 0.30) {
       await sleepInBed(5500); await wait(1600); continue;
     }
