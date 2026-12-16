@@ -174,7 +174,27 @@ def _tempo_candidates(section: np.ndarray, section_index: int) -> list[dict]:
 def _tempo_analysis(sections: list[np.ndarray]) -> tuple[float, str, list[dict], list[dict]]:
     raw = []
     for index, section in enumerate(sections):
+        # Native Essentia rhythm tracking: TuneBat's public documentation
+        # identifies the MTG/Essentia technology family. Keep this as an
+        # independent estimator alongside Q.mp3's spectral-flux detector.
         raw.extend(_tempo_candidates(section, index))
+        try:
+            rhythm_bpm, ticks, rhythm_confidence, estimates, intervals = (
+                es.RhythmExtractor2013(
+                    method="multifeature", minTempo=40, maxTempo=250
+                )(section.astype(np.float32))
+            )
+            rhythm_bpm = float(rhythm_bpm)
+            rhythm_confidence = float(rhythm_confidence)
+            if np.isfinite(rhythm_bpm) and 40.0 <= rhythm_bpm <= 250.0:
+                raw.append({
+                    "bpm": rhythm_bpm,
+                    "weight": max(0.35, min(1.0, 0.55 + 0.45 * rhythm_confidence)),
+                    "method": f"rhythm_multifeature_{index}",
+                })
+        except Exception:
+            # A failed beat tracker must not block the independent detector.
+            pass
 
     if not raw:
         raise ValueError("Essentia не смогла выделить устойчивую ритмическую сетку.")
