@@ -1,10 +1,3 @@
-FROM rust:1.88-slim AS trailmix-builder
-RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates \
-    && rm -rf /var/lib/apt/lists/*
-RUN git clone --depth 1 --branch key-lime-paper-v1 https://github.com/djpardis/trailmix.git /trailmix \
-    && cd /trailmix \
-    && cargo build --release -p trailmix-cli
-
 FROM python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -22,9 +15,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 ENV PATH="/usr/local/bin:${PATH}"
 WORKDIR /app
-
-# Copy the locally built trailmix analyzer (MIT OR Apache-2.0).
-COPY --from=trailmix-builder /trailmix/target/release/trailmix-cli /usr/local/bin/trailmix-cli
 
 # Install Python dependencies and the yt-dlp PO-token provider plugin.
 COPY requirements.txt .
