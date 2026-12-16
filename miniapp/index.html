@@ -200,7 +200,7 @@
   .send:disabled { opacity: .4; }
 
   .vinyl-player {
-    position:absolute; z-index:3; left:42%; bottom:.65rem; width:clamp(108px,34%,174px);
+    position:absolute; z-index:8; left:42%; bottom:-.35rem; width:clamp(108px,34%,174px);
     aspect-ratio:1.42; opacity:0; pointer-events:none; transform:translateX(-50%) translateY(12px) scale(.92);
     transition:left 1.15s cubic-bezier(.22,.72,.18,1), bottom .55s ease, opacity .35s ease, transform .55s ease;
     filter:drop-shadow(0 7px 8px rgba(0,0,0,.42));
@@ -208,7 +208,7 @@
   .vinyl-player.active { opacity:1; transform:translateX(-50%) translateY(0) scale(1); }
   .vinyl-player img { display:block; width:100%; height:100%; object-fit:contain; }
   .vinyl-player.carrying { bottom:4.15rem; transform:translateX(-50%) rotate(-7deg) scale(.76); }
-  .vinyl-player.playing { bottom:.65rem; transform:translateX(-50%) scale(1.035); }
+  .vinyl-player.playing { bottom:-.35rem; transform:translateX(-50%) scale(1.035); }
   .vinyl-disc {
     position:absolute; left:42%; top:9%; width:43%; aspect-ratio:1; border-radius:50%;
     opacity:0; pointer-events:none; border:1px solid rgba(230,210,180,.55);
