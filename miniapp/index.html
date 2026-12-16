@@ -497,7 +497,14 @@ async function live() {
 async function talk(text) {
   if (!text || busy) return;
   const command = text.trim().toLocaleLowerCase("ru-RU").replace(/[.!?,;:]+$/g, "");
-  if (["винил", "включи винил", "поставь пластинку", "послушай пластинку", "давай винил", "включи пластинку"].includes(command)) {\n    busy = true; hold = Date.now() + 24000; interactionHold = hold;\n    line.textContent = "Кьюда услышал команду и выбирает пластинку…";\n    try { await listenToVinyl(); }\n    finally { busy = false; hold = Date.now() + 5000; interactionHold = Date.now() + 2500; }\n    return;\n  }\n  if (["рисуй", "нарисуй", "порисуй", "давай рисуй", "нарисуй что-нибудь"].includes(command)) {
+  if (["винил", "включи винил", "поставь пластинку", "послушай пластинку", "давай винил", "включи пластинку"].includes(command)) {
+    busy = true; hold = Date.now() + 24000; interactionHold = hold;
+    line.textContent = "Кьюда услышал команду и выбирает пластинку…";
+    try { await listenToVinyl(); }
+    finally { busy = false; hold = Date.now() + 5000; interactionHold = Date.now() + 2500; }
+    return;
+  }
+  if (["рисуй", "нарисуй", "порисуй", "давай рисуй", "нарисуй что-нибудь"].includes(command)) {
     busy = true; hold = Date.now() + 16000; interactionHold = hold;
     line.textContent = "Кьюда услышал команду и уже ищет кисти…";
     try { await paintPicture(); }
