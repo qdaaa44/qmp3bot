@@ -44,13 +44,8 @@ def _sections(audio: np.ndarray) -> list[np.ndarray]:
 
 
 def _key_sections(audio: np.ndarray) -> list[np.ndarray]:
-    """Use longer, separated excerpts: short 8-second windows often confuse relative keys."""
-    width = min(len(audio), int(16.0 * SR))
-    if width == len(audio):
-        return [audio]
-    last = max(0, len(audio) - width)
-    starts = sorted(set((0, last)))
-    return [audio[start:start + width] for start in starts]
+    """Pass the full waveform; the fast key extractor samples three short windows."""
+    return [audio]
 
 
 def _tempo_candidates(section: np.ndarray, section_index: int) -> list[dict]:
@@ -339,104 +334,6 @@ def _tempo_analysis(sections: list[np.ndarray]) -> tuple[float, str, list[dict],
         confidence = "неоднозначный ритм — недостаточно устойчивых фрагментов"
     return float(selected_bpm), confidence, ranked[:5], raw
 
-
-def _chord_key_evidence(chroma_frames: np.ndarray) -> dict[str, float]:
-    """Score keys from chord occupancy, harmonic motion and phrase-ending tonic."""
-    from scipy.ndimage import median_filter
-
-    frames = np.asarray(chroma_frames, dtype=np.float64)
-    if frames.ndim != 2 or frames.shape[0] != 12 or frames.shape[1] < 8:
-        return {}
-    norms = np.linalg.norm(frames, axis=0)
-    valid = norms > 1e-8
-    if np.count_nonzero(valid) < 8:
-        return {}
-    frames = frames[:, valid] / norms[valid][None, :]
-
-    templates, labels = [], []
-    for root in range(12):
-        for mode, third in (("major", 4), ("minor", 3)):
-            template = np.zeros(12, dtype=np.float64)
-            template[root] = 1.0
-            template[(root + third) % 12] = 0.85
-            template[(root + 7) % 12] = 0.75
-            template /= np.linalg.norm(template)
-            templates.append(template)
-            labels.append((root, mode))
-
-    similarities = np.asarray(templates) @ frames
-    winners = median_filter(np.argmax(similarities, axis=0), size=7, mode="nearest")
-    # Ignore very weak frames rather than assigning a random chord to silence.
-    strength = np.max(similarities, axis=0)
-    winners = winners[strength >= np.percentile(strength, 25)]
-    if len(winners) < 6:
-        return {}
-
-    chord_ids = [labels[int(index)] for index in winners]
-    counts = np.bincount(winners, minlength=len(labels)).astype(np.float64)
-    occupancy = {label: counts[i] / max(1.0, counts.sum())
-                 for i, label in enumerate(labels)}
-
-    # Count changes between stable chords; repeated frames do not create
-    # artificial transition votes.
-    changes = []
-    previous = None
-    for chord in chord_ids:
-        if chord != previous:
-            if previous is not None:
-                changes.append((previous, chord))
-            previous = chord
-    transition_total = max(1, len(changes))
-    transition_scores = {}
-    terminal = chord_ids[-1]
-
-    result = {}
-    for tonic, note in enumerate(PITCH_NAMES):
-        role_sets = {
-            "major": (
-                (tonic, "major", 1.00), ((tonic + 7) % 12, "major", 0.65),
-                ((tonic + 5) % 12, "major", 0.35), ((tonic + 2) % 12, "minor", 0.20),
-                ((tonic + 9) % 12, "minor", 0.20),
-            ),
-            "minor": (
-                # Natural-minor harmony includes its relative-major III chord.
-                # Count it as minor-key evidence, not only as the relative key's tonic.
-                (tonic, "minor", 1.00), ((tonic + 3) % 12, "major", 0.60),
-                ((tonic + 7) % 12, "major", 0.55),
-                ((tonic + 5) % 12, "minor", 0.40), ((tonic + 8) % 12, "major", 0.30),
-                ((tonic + 10) % 12, "major", 0.25),
-            ),
-        }
-        for mode, roles in role_sets.items():
-            role_map = {(root, chord_mode): weight for root, chord_mode, weight in roles}
-            occupancy_score = sum(
-                occupancy.get(chord, 0.0) * weight
-                for chord, weight in role_map.items()
-            )
-            # Strongly reward characteristic dominant-to-tonic motion and
-            # tonic arrival; this helps separate relative major/minor keys.
-            tonic_chord = (tonic, mode)
-            dominant = ((tonic + 7) % 12, "major")
-            subdominant = ((tonic + 5) % 12, "major" if mode == "major" else "minor")
-            leading = ((tonic + 11) % 12, "major") if mode == "major" else ((tonic + 7) % 12, "major")
-            cadence = 0.0
-            for source, target in changes:
-                if (source, target) == (dominant, tonic_chord):
-                    cadence += 1.0
-                elif (source, target) == (subdominant, tonic_chord):
-                    cadence += 0.55
-                elif mode == "minor" and source == ((tonic + 8) % 12, "major") and target == tonic_chord:
-                    cadence += 0.65
-                elif source == leading and target == tonic_chord:
-                    cadence += 0.35
-            cadence_score = cadence / transition_total
-            ending_score = 1.0 if terminal == tonic_chord else (
-                0.35 if terminal == dominant else 0.0
-            )
-            result[f"{note} {mode}"] = (
-                occupancy_score + 0.75 * cadence_score + 0.30 * ending_score
-            )
-    return result
 
 def _key_analysis(sections: list[np.ndarray]) -> tuple[str, str, list[dict], str]:
     """Fast native Essentia key detection using EDM-specific HPCP profiles."""
