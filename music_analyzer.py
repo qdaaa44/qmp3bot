@@ -445,12 +445,12 @@ def _keynet_model():
 
 
 def _key_analysis(sections: list[np.ndarray]) -> tuple[str, str, list[dict], str]:
-    """Estimate global key with a pretrained 24-class CNN, not key-profile voting.
+    """Run the pretrained KeyNet using OpenKeyScan's published inference path.
 
-    The frontend matches the model's training representation: 44.1 kHz CQT,
-    105 bins, 24 bins/octave, 65 Hz minimum, 0.2 s hop and log magnitude.
-    Several overlapping 20-second windows are classified and their calibrated
-    softmax distributions are averaged, reducing intro/outro bias.
+    OpenKeyScan's server classifies the complete CQT spectrogram in one pass.
+    Its training data uses 100-frame crops, but the official inference server
+    deliberately passes the full track to the global-average-pooling network.
+    Match that path rather than averaging three independently cropped guesses.
     """
     audio = np.concatenate(sections).astype(np.float32) if sections else np.array([], dtype=np.float32)
     if len(audio) < int(8.0 * SR):
@@ -461,45 +461,31 @@ def _key_analysis(sections: list[np.ndarray]) -> tuple[str, str, list[dict], str
         import torch
 
         model = _keynet_model()
-        audio = np.ascontiguousarray(audio - float(np.mean(audio)), dtype=np.float32)
-        peak = float(np.max(np.abs(audio)))
-        if peak < 1e-7:
-            return "не определена", "недостаточно гармонической информации", [], ""
-        if peak > 1.0:
-            audio = audio / peak
 
-        # This is the same CQT representation used to train the CNN.
+        # Match OpenKeyScan's preprocess_audio(): no extra DC removal or
+        # peak normalization; retain its complete log-magnitude CQT.
         cqt = librosa.cqt(
             audio, sr=SR, hop_length=8820, n_bins=105,
             bins_per_octave=24, fmin=65.0
         )
         spec = np.log1p(np.abs(cqt)).astype(np.float32)
-        if spec.shape[1] < 100:
-            spec = np.pad(spec, ((0, 0), (0, 100 - spec.shape[1])), mode="edge")
+        # The reference server drops the final two CQT frames before inference.
+        spec = np.ascontiguousarray(spec[:, 0:-2])
+        if spec.shape[1] < 8:
+            return "не определена", "недостаточно данных для CNN", [], ""
 
-        # Analyze early, middle and late material; each window is ~20 seconds.
-        last = max(0, spec.shape[1] - 100)
-        starts = sorted(set((0, last // 2, last)))
-        window_probabilities = []
-        window_predictions = []
+        tensor = torch.from_numpy(spec).unsqueeze(0).unsqueeze(0)
         with torch.inference_mode():
-            for frame_start in starts:
-                chunk = np.ascontiguousarray(spec[:, frame_start:frame_start + 100])
-                tensor = torch.from_numpy(chunk).unsqueeze(0).unsqueeze(0)
-                logits = model(tensor)
-                probabilities = torch.softmax(logits, dim=1)[0].cpu().numpy()
-                window_probabilities.append(probabilities)
-                window_predictions.append(int(np.argmax(probabilities)))
+            logits = model(tensor)
+            probabilities = torch.softmax(logits, dim=1)[0].cpu().numpy()
 
-        mean_probabilities = np.mean(np.stack(window_probabilities), axis=0)
-        order = np.argsort(mean_probabilities)[::-1]
+        order = np.argsort(probabilities)[::-1]
         winner_index = int(order[0])
         winner = _KEYNET_LABELS[winner_index]
-        top_probability = float(mean_probabilities[winner_index])
-        second_probability = float(mean_probabilities[int(order[1])])
+        top_probability = float(probabilities[winner_index])
+        second_probability = float(probabilities[int(order[1])])
         margin = top_probability - second_probability
 
-        # Convert model's flat spelling to Q.mp3's canonical sharp spelling.
         note, mode = winner.split()
         canonical = _key_name(note) + " " + mode
         relative_note = PITCH_NAMES[
@@ -509,22 +495,22 @@ def _key_analysis(sections: list[np.ndarray]) -> tuple[str, str, list[dict], str
         relative_key = f"{relative_note} {relative_mode}"
 
         diagnostics = [{
-            "engine": "KeyNet CNN (24-class, pretrained)",
+            "engine": "KeyNet CNN (OpenKeyScan reference inference)",
             "model": "rekordcloud/openkeyscan-analyzer keynet.pt",
-            "windows": len(window_probabilities),
-            "window_predictions": [_KEYNET_LABELS[i] for i in window_predictions],
+            "windows": 1,
+            "input_frames": int(spec.shape[1]),
             "winner": canonical,
             "probability": round(top_probability, 5),
             "margin": round(margin, 5),
             "top3": [
-                {"key": _KEYNET_LABELS[int(i)], "probability": round(float(mean_probabilities[int(i)]), 5)}
+                {"key": _KEYNET_LABELS[int(i)], "probability": round(float(probabilities[int(i)]), 5)}
                 for i in order[:3]
             ],
         }]
         logging.info(
-            "KEYNET_CNN winner=%s probability=%.5f margin=%.5f windows=%s",
-            canonical, top_probability, margin,
-            [_KEYNET_LABELS[i] for i in window_predictions],
+            "KEYNET_CNN_REFERENCE winner=%s probability=%.5f margin=%.5f frames=%d top3=%s",
+            canonical, top_probability, margin, spec.shape[1],
+            [( _KEYNET_LABELS[int(i)], round(float(probabilities[int(i)]), 5)) for i in order[:3]],
         )
 
         if margin < 0.025:
@@ -538,7 +524,7 @@ def _key_analysis(sections: list[np.ndarray]) -> tuple[str, str, list[dict], str
     except Exception as exc:
         logging.exception("KEYNET_CNN failed")
         return "не определена", f"ошибка нейросетевого анализа: {type(exc).__name__}", [], ""
- 
+
 def analyze_audio_detailed(audio_path: str) -> dict:
     wav = Path(audio_path).with_suffix(".qmp3_essentia.wav")
     try:
