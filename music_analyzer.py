@@ -14,7 +14,6 @@ from pathlib import Path
 import numpy as np
 import essentia.standard as es
 
-from trailmix_shadow import detect_trailmix
 
 SR = 44100
 MIN_AUDIO_SECONDS = 8.0
@@ -439,311 +438,90 @@ def _chord_key_evidence(chroma_frames: np.ndarray) -> dict[str, float]:
             )
     return result
 
-def _key_analysis(sections: list[np.ndarray]) -> tuple[str, str, list[dict]]:
-    """Estimate key with harmonic CQT, spectral chroma, bass roots and phrase endings.
+def _key_analysis(sections: list[np.ndarray]) -> tuple[str, str, list[dict], str]:
+    """Fast native Essentia key detection using EDM-specific HPCP profiles."""
+    profiles = ("bgate", "braw", "edma")
+    audio = np.concatenate(sections).astype(np.float32) if sections else np.array([], dtype=np.float32)
+    if len(audio) < int(6.0 * SR):
+        return "не определена", "слишком короткий фрагмент для анализа тональности", [], ""
 
-    Relative major/minor share the same pitch classes; mode selection therefore
-    needs evidence about tonal gravity, not only a global pitch-class histogram.
-    """
-    import librosa
-    from scipy.signal import butter, sosfiltfilt
+    width = min(len(audio), int(12.0 * SR))
+    if len(audio) <= width:
+        starts = [0]
+    else:
+        last = len(audio) - width
+        starts = sorted(set((0, last // 2, last)))
 
-    profiles = {
-        "krumhansl_major": np.array([6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88]),
-        "krumhansl_minor": np.array([6.33, 2.68, 3.52, 5.38, 2.60, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17]),
-        "temperley_major": np.array([5.0, 2.0, 3.5, 2.0, 4.5, 4.0, 2.0, 4.5, 2.0, 3.5, 1.5, 4.0]),
-        "temperley_minor": np.array([5.0, 2.0, 3.5, 4.5, 2.0, 4.0, 2.0, 4.5, 3.5, 2.0, 1.5, 4.0]),
-    }
-    names = ("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
-    score_by_key: dict[str, list[float]] = {}
-    root_by_key: dict[str, list[float]] = {}
-    triad_by_key: dict[str, list[float]] = {}
-    section_winners: list[str] = []
-    section_diagnostics: list[dict] = []
-    essentia_votes: list[str] = []
-    essentia_profile_votes: list[dict] = []
-    chord_key_scores: dict[str, list[float]] = {}
-    ending_tonic_by_key: dict[str, list[float]] = {}
-
-    for section_index, section in enumerate(sections):
-        y = section.astype(np.float32)
-        # Separate harmonic material from drums before extracting pitch classes.
-        harmonic = librosa.effects.harmonic(y, margin=2.0)
-        stft_chroma = librosa.feature.chroma_stft(
-            y=harmonic, sr=SR, n_fft=8192, hop_length=2048
-        )
-        cqt_chroma = librosa.feature.chroma_cqt(
-            y=harmonic, sr=SR, hop_length=2048, fmin=librosa.note_to_hz("C1"),
-            n_octaves=7, bins_per_octave=12
-        )
-        full_stft = np.mean(stft_chroma, axis=1)
-        full_cqt = np.mean(cqt_chroma, axis=1)
-        # CENS smooths short transients and emphasizes stable harmonic pitch
-        # classes, providing a third chroma view independent of STFT/CQT.
-        cens_frames = librosa.feature.chroma_cens(
-            y=harmonic, sr=SR, hop_length=2048, n_chroma=12
-        )
-        full_cens = np.mean(cens_frames, axis=1)
-        full_stft /= np.linalg.norm(full_stft) + 1e-9
-        full_cqt /= np.linalg.norm(full_cqt) + 1e-9
-        full_cens /= np.linalg.norm(full_cens) + 1e-9
-        full_chroma = 0.25 * full_stft + 0.50 * full_cqt + 0.25 * full_cens
-        # Chord timeline adds harmonic-function evidence for relative major/minor.
-        for chord_key, value in _chord_key_evidence(cqt_chroma).items():
-            chord_key_scores.setdefault(chord_key, []).append(float(value))
-
-        try:
-            lowpass = butter(4, 180.0, btype="lowpass", fs=SR, output="sos")
-            bass_audio = sosfiltfilt(lowpass, y).astype(np.float32)
-            bass_chroma_frames = librosa.feature.chroma_cqt(
-                y=bass_audio, sr=SR, hop_length=2048,
-                fmin=librosa.note_to_hz("C1"), n_octaves=4, bins_per_octave=12
-            )
-            # Emphasize sustained bass fundamentals, not short percussive hits.
-            bass_chroma = np.mean(np.maximum(bass_chroma_frames, 0.0), axis=1)
-            bass_chroma /= np.linalg.norm(bass_chroma) + 1e-9
-
-            # Phrase-ending tonic gravity: weight the sustained final bass and
-            # harmony separately from global pitch counts.
-            tail_frames = max(4, int(round(1.5 * SR / 2048)))
-            bass_tail = np.mean(np.maximum(bass_chroma_frames[:, -tail_frames:], 0.0), axis=1)
-            bass_tail /= np.linalg.norm(bass_tail) + 1e-9
-            harmonic_tail = np.mean(np.maximum(cqt_chroma[:, -tail_frames:], 0.0), axis=1)
-            harmonic_tail /= np.linalg.norm(harmonic_tail) + 1e-9
-            ending_tonic = 0.75 * bass_tail + 0.25 * harmonic_tail
-            ending_tonic /= np.linalg.norm(ending_tonic) + 1e-9
-        except Exception:
-            bass_chroma = full_chroma
-            ending_tonic = full_chroma
-
-        # Bass is useful, but a dominant/fifth bass note must not hijack the
-        # global key. Keep the full harmonic spectrum as the primary evidence.
-        combined = 0.82 * full_chroma + 0.18 * bass_chroma
-        standardized = (combined - np.mean(combined)) / (np.std(combined) + 1e-9)
-
-        local_scores: dict[str, list[float]] = {}
-        local_roots: dict[str, list[float]] = {}
-        local_triads: dict[str, list[float]] = {}
-        for profile_name, profile in profiles.items():
-            template = (profile - np.mean(profile)) / (np.std(profile) + 1e-9)
-            mode = profile_name.rsplit("_", 1)[-1]
-            for tonic, note in enumerate(names):
-                key = f"{note} {mode}"
-                corr = float(np.dot(standardized, np.roll(template, tonic)) / 12.0)
-                local_scores.setdefault(key, []).append(corr)
-                # Root strength in both harmonic mix and low-frequency CQT.
-                # The bass fundamental is a stronger clue to tonal center than
-                # a global chroma histogram, especially for relative keys.
-                # Tonal center needs stronger fundamental/bass evidence than
-                # a relative major whose third is prominent in the full mix.
-                # Keep harmonic chroma involved so a sub-bass note alone cannot
-                # dictate the answer.
-                local_roots.setdefault(key, []).append(
-                    float(0.72 * bass_chroma[tonic] + 0.28 * full_chroma[tonic])
-                )
-                third = 3 if mode == "minor" else 4
-                triad_strength = (
-                    combined[tonic]
-                    + combined[(tonic + third) % 12]
-                    + combined[(tonic + 7) % 12]
-                ) / 3.0
-                local_triads.setdefault(key, []).append(float(triad_strength))
-                triad_by_key.setdefault(key, []).append(float(triad_strength))
-
-        # Weight profile consensus and root evidence within each excerpt.
-        section_scores = {}
-        for key, values in local_scores.items():
-            root_evidence = float(np.mean(local_roots[key]))
-            triad_evidence = float(np.mean(local_triads[key]))
-            section_scores[key] = (
-                float(np.mean(values)) + 0.62 * root_evidence + 0.10 * triad_evidence
-            )
-            score_by_key.setdefault(key, []).append(float(np.mean(values)))
-            root_by_key.setdefault(key, []).append(root_evidence)
-            ending_tonic_by_key.setdefault(key, []).append(float(ending_tonic[names.index(key.split()[0])]))
-        if section_scores:
-            section_winner = max(section_scores, key=section_scores.get)
-            section_winners.append(section_winner)
-            section_ranked = sorted(section_scores.items(), key=lambda item: item[1], reverse=True)
-            section_diagnostics.append({
-                "winner": section_winner,
-                "margin": round(
-                    float(section_ranked[0][1] - section_ranked[1][1]), 4
-                ) if len(section_ranked) > 1 else 0.0,
-                "top": [{"key": key, "score": round(float(score), 4)}
-                        for key, score in section_ranked[:5]],
-            })
-
-        # Run independent key profiles on harmonic-only audio, not the
-        # original drum-heavy mix. This reduces kick/snare spectral bias.
-        for profile_type in KEY_PROFILES:
+    votes: list[dict] = []
+    for section_index, start in enumerate(starts):
+        excerpt = np.ascontiguousarray(audio[start:start + width], dtype=np.float32)
+        if len(excerpt) < int(6.0 * SR):
+            continue
+        for profile in profiles:
             try:
                 key, scale, strength = es.KeyExtractor(
-                    profileType=profile_type, sampleRate=SR, frameSize=4096,
-                    hopSize=2048, hpcpSize=36, averageDetuningCorrection=True,
-                )(harmonic.astype(np.float32))
+                    profileType=profile, sampleRate=SR, frameSize=4096,
+                    hopSize=2048, hpcpSize=36,
+                    averageDetuningCorrection=True, pcpThreshold=0.08,
+                    weightType="cosine",
+                )(excerpt)
                 key = _key_name(key)
-                scale = str(scale).lower()
-                if key in names and scale in ("major", "minor"):
-                    vote = f"{key} {scale}"
-                    essentia_votes.append(vote)
-                    essentia_profile_votes.append({
-                        "section": section_index,
-                        "profile": profile_type,
-                        "key": vote,
-                        "strength": round(float(strength), 4),
-                    })
-            except Exception:
-                continue
-
-    adjusted = {}
-    for key, values in score_by_key.items():
-        profile_score = float(np.mean(values))
-        root_score = float(np.mean(root_by_key.get(key, [0.0])))
-        section_support = section_winners.count(key) / max(1, len(sections))
-        essentia_support = essentia_votes.count(key) / max(1, len(sections) * len(KEY_PROFILES))
-        triad_score = float(np.mean(triad_by_key.get(key, [0.0])))
-        chord_score = float(np.mean(chord_key_scores.get(key, [0.0])))
-        ending_tonic_score = float(np.mean(ending_tonic_by_key.get(key, [0.0])))
-        adjusted[key] = (
-            profile_score + 0.62 * root_score + 0.10 * triad_score
-            + 0.045 * section_support + 0.12 * essentia_support
-            + 0.12 * chord_score + 0.10 * ending_tonic_score
-        )
-
-    if not adjusted:
-        return "не определена", "не удалось получить устойчивый тональный профиль", []
-
-    ranked = sorted(adjusted.items(), key=lambda item: item[1], reverse=True)
-    winner, winner_score = ranked[0]
-
-    # If independent Essentia votes strongly identify one relative-key pair,
-    # choose the mode within that pair instead of an unrelated bass-biased key.
-    def relative_for(key: str) -> str:
-        note_name, key_mode = key.split()
-        offset = 3 if key_mode == "minor" else 9
-        relative_mode = "major" if key_mode == "minor" else "minor"
-        return f"{names[(names.index(note_name) + offset) % 12]} {relative_mode}"
-
-    vote_total = len(essentia_votes)
-    pair_choice = None
-    if vote_total:
-        checked_pairs = set()
-        for candidate_key in adjusted:
-            mate = relative_for(candidate_key)
-            pair = frozenset((candidate_key, mate))
-            if pair in checked_pairs or mate not in adjusted:
-                continue
-            checked_pairs.add(pair)
-            pair_votes = essentia_votes.count(candidate_key) + essentia_votes.count(mate)
-            if pair_votes / vote_total >= 0.60:
-                pair_keys = [key for key in (candidate_key, mate) if key in adjusted]
-                # Essentia may agree strongly on a relative-key pair that is
-                # contradicted by the harmonic timeline. Only let that vote
-                # choose the mode when the pair itself has section support
-                # and is competitive with the best overall tonal candidate.
-                pair_best_score = max(adjusted[key] for key in pair_keys)
-                pair_has_section_support = any(
-                    section_winners.count(key) > 0 for key in pair_keys
-                )
-                globally_competitive = pair_best_score >= ranked[0][1] - 0.04
-                if not pair_has_section_support or not globally_competitive:
+                scale = str(scale).strip().lower()
+                strength = float(strength)
+                if key not in PITCH_NAMES or scale not in ("major", "minor") or not np.isfinite(strength):
                     continue
-                chosen = max(pair_keys, key=lambda key: (adjusted[key], essentia_votes.count(key)))
-                if pair_choice is None or pair_votes > pair_choice[0]:
-                    pair_choice = (pair_votes, chosen)
+                votes.append({
+                    "section": section_index, "profile": profile,
+                    "key": f"{key} {scale}", "strength": round(strength, 5),
+                })
+            except Exception:
+                logging.exception("ESSENTIA_FAST_KEY profile=%s section=%s failed", profile, section_index)
 
-    if pair_choice is not None:
-        winner = pair_choice[1]
-        winner_score = adjusted[winner]
-        mate = relative_for(winner)
-        runner_key = mate if mate in adjusted else ""
-        runner_score = adjusted.get(runner_key, -1.0)
-    else:
-        runner_key, runner_score = ranked[1] if len(ranked) > 1 else ("", -1.0)
+    if not votes:
+        return "не определена", "Essentia не смогла получить тональный профиль", [], ""
+
+    scores: dict[str, float] = {}
+    counts: dict[str, int] = {}
+    for item in votes:
+        candidate = item["key"]
+        scores[candidate] = scores.get(candidate, 0.0) + max(0.01, item["strength"])
+        counts[candidate] = counts.get(candidate, 0) + 1
+
+    ranked = sorted(scores.items(), key=lambda item: (counts[item[0]], item[1]), reverse=True)
+    winner, winner_score = ranked[0]
     note, mode = winner.split()
-    relative_key = (
-        f"{names[(names.index(note) + 3) % 12]} major" if mode == "minor"
-        else f"{names[(names.index(note) + 9) % 12]} minor"
-    )
-    relative_score = adjusted.get(relative_key, -1.0)
-    relative_margin = winner_score - relative_score
-    margin = winner_score - runner_score
-    winning_sections = section_winners.count(winner)
-    essentia_agreement = essentia_votes.count(winner)
-    relative_essentia = essentia_votes.count(relative_key)
-    # Repeated section winners alone are not enough: a narrow lead over a
-    # competing key means the tonal center is ambiguous, even if all sections
-    # happen to select the same candidate.
-    section_margins = [item.get("margin", 0.0) for item in section_diagnostics]
-    section_margin_ok = (
-        len(section_margins) >= min(2, len(sections))
-        and all(value >= 0.06 for value in section_margins)
-    )
+    relative_note = PITCH_NAMES[(PITCH_NAMES.index(note) + (3 if mode == "minor" else 9)) % 12]
+    relative_mode = "major" if mode == "minor" else "minor"
+    relative_key = f"{relative_note} {relative_mode}"
+    relative_score = scores.get(relative_key, 0.0)
+    total = len(votes)
+    winner_votes = counts.get(winner, 0)
+    relative_votes = counts.get(relative_key, 0)
+    section_count = len({v["section"] for v in votes})
+    sections_with_winner = len({v["section"] for v in votes if v["key"] == winner})
 
-    # Never label the result highly reliable if independent extractors split
-    # between a key and its relative major/minor.
-    mode_disagreement = relative_essentia > essentia_agreement
-    essentia_conflict = vote_total > 0 and essentia_agreement / vote_total < 0.50
-    if (
-        winning_sections >= min(2, len(sections))
-        and margin >= 0.025
-        and relative_margin >= 0.045
-        and section_margin_ok
-        and not mode_disagreement
-        and not essentia_conflict
-    ):
-        confidence = "высокая — CQT, бас, фрагменты и независимый анализ согласны"
-    elif essentia_conflict:
-        confidence = "требуется проверка — Essentia расходится с гармоническим анализом"
-    elif relative_margin < 0.045 or mode_disagreement:
-        confidence = "требуется проверка — относительные мажор/минор неразличимы уверенно"
-    elif not section_margin_ok:
-        confidence = "требуется проверка — близкие конкурирующие тональные центры в отдельных фрагментах"
+    if winner_votes >= max(2, int(np.ceil(total * 0.67))) and relative_votes == 0:
+        confidence = "высокая — EDM-профили Essentia согласны"
+    elif relative_votes:
+        confidence = "требуется проверка — профили расходятся между относительными мажором и минором"
+    elif sections_with_winner < section_count:
+        confidence = "требуется проверка — разные фрагменты дают разные тональности"
     else:
-        confidence = "требуется проверка — тональный центр неоднозначен"
+        confidence = "предварительная — недостаточно независимых совпадений"
 
-    # Expose the evidence behind the winner so relative-key mistakes can be
-    # diagnosed from Railway logs instead of changing weights blindly.
-    diagnostic_keys = set(key for key, _ in ranked[:8])
-    diagnostic_keys.update((winner, relative_key))
-    score_breakdown = {}
-    for diagnostic_key in diagnostic_keys:
-        profile_component = float(np.mean(score_by_key.get(diagnostic_key, [0.0])))
-        root_component = float(np.mean(root_by_key.get(diagnostic_key, [0.0])))
-        triad_component = float(np.mean(triad_by_key.get(diagnostic_key, [0.0])))
-        chord_component = float(np.mean(chord_key_scores.get(diagnostic_key, [0.0])))
-        ending_tonic_component = float(np.mean(ending_tonic_by_key.get(diagnostic_key, [0.0])))
-        score_breakdown[diagnostic_key] = {
-            "total": round(float(adjusted.get(diagnostic_key, 0.0)), 4),
-            "profile": round(profile_component, 4),
-            "bass_root": round(root_component, 4),
-            "triad": round(triad_component, 4),
-            "chord_motion": round(chord_component, 4),
-            "phrase_ending_tonic": round(ending_tonic_component, 4),
-            "essentia_votes": essentia_votes.count(diagnostic_key),
-            "section_wins": section_winners.count(diagnostic_key),
-        }
-
-    summary = [{"key": key, "score": round(float(score), 4)} for key, score in ranked[:8]]
-    summary.append({
-        "score_breakdown": score_breakdown,
-        "section_diagnostics": section_diagnostics,
-        "essentia_votes": essentia_votes,
-        "essentia_profile_votes": essentia_profile_votes,
-        "section_winners": section_winners,
-        "relative_mode_check": {
-            "winner": winner,
-            "relative_key": relative_key,
-            "winner_score": round(float(winner_score), 4),
-            "relative_score": round(float(relative_score), 4),
-            "winner_essentia_votes": essentia_agreement,
-            "relative_essentia_votes": relative_essentia,
-            "winner_sections": winning_sections,
-            "total_sections": len(sections),
-        },
+    diagnostics = [
+        {"key": key, "votes": counts[key], "score": round(float(scores[key]), 5)}
+        for key, _ in ranked[:8]
+    ]
+    diagnostics.append({
+        "engine": "Essentia KeyExtractor HPCP", "profiles": list(profiles),
+        "sections": section_count, "votes": votes, "relative_key": relative_key,
+        "winner_votes": winner_votes, "relative_votes": relative_votes,
+        "winner_score": round(float(winner_score), 5),
+        "relative_score": round(float(relative_score), 5),
     })
-    return winner, confidence, summary, relative_key
+    logging.info("ESSENTIA_FAST_KEY winner=%s diagnostics=%s", winner, json.dumps(diagnostics[-1], ensure_ascii=False))
+    return winner, confidence, diagnostics, relative_key
 
 def analyze_audio_detailed(audio_path: str) -> dict:
     wav = Path(audio_path).with_suffix(".qmp3_essentia.wav")
@@ -773,26 +551,10 @@ def analyze_audio_detailed(audio_path: str) -> dict:
         bpm, bpm_confidence, tempo_hypotheses, candidates = _tempo_analysis(sections)
         key, key_confidence, key_hypotheses, relative_key = _key_analysis(_key_sections(audio))
 
-        # trail mix runs in shadow mode: private comparison only. It never
-        # changes the public Q.mp3 answer until validated against reference beats.
-        trailmix_key = None
-        trailmix_details = {}
-        try:
-            trailmix_key, trailmix_details = detect_trailmix(audio_path)
-            logging.info(
-                "TRAILMIX_SHADOW key=%s details=%s",
-                trailmix_key,
-                json.dumps(trailmix_details, ensure_ascii=False, separators=(",", ":")),
-            )
-        except Exception:
-            logging.exception("TRAILMIX_SHADOW inference failed; primary key result remains unchanged")
-
         return {
             "bpm": float(bpm),
             "key": key,
             "relative_key": relative_key,
-            "trailmix_key": trailmix_key,
-            "trailmix_details": trailmix_details,
             "bpm_confidence": bpm_confidence,
             "key_confidence": key_confidence,
             "tempo_hypotheses": tempo_hypotheses,
@@ -804,7 +566,7 @@ def analyze_audio_detailed(audio_path: str) -> dict:
             )[:30],
             "key_hypotheses": key_hypotheses,
             "candidate_count": len(candidates),
-            "engine": "BeatDL-style 40-band spectral flux + Essentia key analysis",
+            "engine": "BeatDL-style 40-band spectral flux + fast Essentia EDM key analysis",
         }
     finally:
         wav.unlink(missing_ok=True)
