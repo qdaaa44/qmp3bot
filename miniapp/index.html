@@ -76,6 +76,20 @@
   .pet.look img { animation: look-body 2.4s ease-in-out both; }
   .pet.sway img { animation: sway-body 1.1s ease-in-out infinite; }
   .pet.excited img { animation: excited-body .82s cubic-bezier(.2,.8,.25,1) both; }
+  .pet.paint img { animation: paint-body 1.15s ease-in-out infinite; }
+  .art-scene { display:none; position:absolute; z-index:2; left:5%; bottom:1.05rem; width:7.1rem; height:9.5rem; pointer-events:none; filter:drop-shadow(0 5px 5px rgba(0,0,0,.24)); }
+  .stage.painting-scene .art-scene { display:block; }
+  .easel-wood { position:absolute; left:12%; right:12%; bottom:0; height:5.7rem; background:linear-gradient(90deg,transparent 0 17%,#70452e 18% 22%,transparent 23% 77%,#70452e 78% 82%,transparent 83%),linear-gradient(105deg,transparent 0 46%,#8d5a39 47% 51%,transparent 52%); clip-path:polygon(5% 0,95% 0,100% 100%,0 100%); opacity:.95; }
+  .canvas-board { position:absolute; z-index:1; top:.25rem; left:.25rem; width:6.55rem; height:5.6rem; border:5px solid #8a5738; border-bottom-width:7px; border-radius:3px; background:#e9d8bd; box-shadow:inset 0 0 0 1px rgba(65,39,26,.22); }
+  .canvas-board svg { width:100%; height:100%; overflow:visible; }
+  .paint-line { fill:none; stroke:#332b2b; stroke-width:2.5; stroke-linecap:round; stroke-linejoin:round; stroke-dasharray:180; stroke-dashoffset:180; }
+  .stage.painting-scene .portrait-line { animation:draw-art 1.5s ease forwards; }
+  .stage.painting-scene .portrait-detail { animation:draw-art 1.1s ease 1.25s forwards; }
+  .smiley-mark { opacity:0; transform-origin:50% 50%; }
+  .stage.painting-scene .smiley-mark { animation:smiley-pop .55s cubic-bezier(.2,.9,.25,1) 4.1s forwards; }
+  .brush-tip { position:absolute; z-index:3; width:1.25rem; height:.22rem; right:-.1rem; top:2.5rem; border-radius:99px; background:#c48a51; transform:rotate(-35deg); transform-origin:left center; opacity:0; }
+  .stage.painting-scene .brush-tip { animation:brush-dance 3.2s ease-in-out 1.1s both; }
+  .art-caption { position:absolute; bottom:-.8rem; left:0; width:100%; text-align:center; font-size:.58rem; color:#f1d7b6; letter-spacing:.08em; text-shadow:0 1px 3px #000; }
   .pet::after {
     content: ""; position: absolute; z-index: -1; left: 23%; right: 23%; bottom: .1rem;
     height: .7rem; border-radius: 50%; background: rgba(0,0,0,.34);
@@ -143,6 +157,10 @@
     50% { transform: rotate(2deg) translateY(0) scale(1.005,.995); }
     75% { transform: rotate(-1.5deg) translateY(-1px); }
   }
+  @keyframes paint-body { 0%,100% { transform:translateY(0) rotate(0); } 35% { transform:translateY(1px) rotate(-2deg) scale(1,.99); } 70% { transform:translateY(-1px) rotate(1deg); } }
+  @keyframes draw-art { to { stroke-dashoffset:0; } }
+  @keyframes smiley-pop { 0% { opacity:0; transform:scale(.3) rotate(-20deg); } 75% { opacity:1; transform:scale(1.15) rotate(7deg); } 100% { opacity:1; transform:scale(1) rotate(0); } }
+  @keyframes brush-dance { 0% { opacity:0; transform:translate(0,0) rotate(-35deg); } 12% { opacity:1; } 35% { transform:translate(-1.6rem,-.7rem) rotate(15deg); } 58% { transform:translate(-.3rem,.5rem) rotate(-20deg); } 82% { transform:translate(-1.9rem,-.4rem) rotate(18deg); } 100% { opacity:0; transform:translate(-.5rem,.2rem) rotate(-35deg); } }
   @keyframes excited-body {
     0% { transform: translateY(0) scale(1); }
     24% { transform: translateY(-7px) scale(.97,1.04) rotate(-2deg); }
@@ -186,6 +204,7 @@
   <p class="sub">Q.mp3. Говорю про музыку и веду в меню бота.</p>
   <div class="stage" id="stage" aria-label="Комната Кьюды">
     <div class="room-label" id="roomLabel">КОМНАТА КЬЮДЫ · НОЧЬ</div>
+    <div class="art-scene" id="artScene" aria-hidden="true"><div class="easel-wood"></div><div class="canvas-board"><svg viewBox="0 0 120 100" role="presentation"><path class="paint-line portrait-line" d="M37 84 C30 67 31 52 38 35 C45 18 73 17 82 35 C91 52 88 70 81 84 M37 84 C47 78 71 78 81 84"/><path class="paint-line portrait-detail" d="M45 49 Q51 45 57 49 M66 49 Q72 45 78 49 M60 52 L57 63 Q61 67 65 63 M49 71 Q60 75 72 70"/></svg><svg class="smiley-mark" viewBox="0 0 120 100" style="position:absolute;inset:0"><circle cx="60" cy="51" r="15" fill="none" stroke="#e2a13f" stroke-width="3"/><circle cx="55" cy="47" r="1.8" fill="#332b2b"/><circle cx="66" cy="47" r="1.8" fill="#332b2b"/><path d="M53 56 Q60 64 68 55" fill="none" stroke="#332b2b" stroke-width="2.5" stroke-linecap="round"/></svg></div><div class="brush-tip"></div><div class="art-caption">НОВАЯ РАБОТА</div></div>
     <div class="pet idle" id="pet" style="left:72%" role="button" tabindex="0" aria-label="Погладить Кьюду"><img id="sprite" alt="Кьюда" draggable="false" src="pet/idle.png"></div>
   </div>
   <div class="room-tools" aria-label="Управление комнатой">
@@ -221,7 +240,7 @@ const pet = document.getElementById("pet");
 const sprite = document.getElementById("sprite");
 const line = document.getElementById("line");
 const menu = document.getElementById("menu");
-const ROOM_SPOTS = { bed: 16, rug: 48, desk: 76, window: 51 };
+const ROOM_SPOTS = { bed: 16, rug: 48, window: 51, paint: 58, desk: 76 };
 let x = ROOM_SPOTS.desk, face = 1, hold = 0, busy = false;
 const STORE_KEY = "qmp3-kuda-v1";
 let saved = {};
@@ -371,6 +390,14 @@ async function sleepInBed(duration = 12000) {
   show("idle", "idle");
 }
 
+async function paintPicture() {
+  show("walk", "walk"); const travel = go(ROOM_SPOTS.paint); say("Кьюда решил заняться искусством. Сейчас будет шедевр."); await wait(travel + 120);
+  show("idle", "paint"); roomStage.classList.remove("painting-scene"); void roomStage.offsetWidth; roomStage.classList.add("painting-scene");
+  say("Сначала портрет… теперь добавим кое-что от себя."); await wait(7200);
+  roomStage.classList.remove("painting-scene"); show("excited", "excited"); say("Готово! Кьюда считает, что смайлик сделал портрет лучше."); await wait(1100);
+  show("idle", "idle"); await wait(1800);
+}
+
 async function live() {
   await wait(800);
   while (true) {
@@ -385,15 +412,16 @@ async function live() {
     if (night) {
       await sleepInBed(12000); await wait(2400); continue;
     }
-    if (roll < 0.16) {
+    if (roll < 0.10) { await paintPicture(); await wait(1800); continue; }
+    if (roll < 0.22) {
       await sleepInBed(5500); await wait(1600); continue;
     }
-    if (roll < 0.5) {
+    if (roll < 0.54) {
       show("walk", "walk"); const travel = go(Math.random() < 0.5 ? ROOM_SPOTS.rug : ROOM_SPOTS.desk); say(pick(SELF.walk)); await wait(travel + 120);
       show("happy", "eat"); say(pick(SELF.eat)); await wait(4000);
       show("idle", "idle"); await wait(2600); continue;
     }
-    if (roll < 0.78) {
+    if (roll < 0.80) {
       show("walk", "walk"); const travel = go(ROOM_SPOTS.rug + (Math.random() * 24 - 12)); say(pick(SELF.walk)); await wait(travel + 120);
       if (Math.random() < 0.55) { show("jump", "jump"); await wait(600); }
       show("idle", "idle"); say(pick(SELF.sit)); await wait(4600); continue;
