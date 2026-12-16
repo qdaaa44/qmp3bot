@@ -18,7 +18,7 @@ import essentia.standard as es
 SR = 44100
 MIN_AUDIO_SECONDS = 8.0
 SECTION_SECONDS = 24.0
-KEY_PROFILES = ("krumhansl", "edma", "bgate")  # Three genuinely different Essentia tonal profiles; consensus is preferred over a single vote.
+KEY_PROFILES = ("temperley", "krumhansl", "edma")  # Same three full-track profiles exposed by Essentia MusicExtractor.
 PITCH_NAMES = ("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
 ENHARMONIC = {
     "Db": "C#", "Eb": "D#", "Gb": "F#", "Ab": "G#", "Bb": "A#",
@@ -336,112 +336,101 @@ def _tempo_analysis(sections: list[np.ndarray]) -> tuple[float, str, list[dict],
 
 
 def _key_analysis(sections: list[np.ndarray]) -> tuple[str, str, list[dict], str]:
-    """Fast native Essentia key detection using EDM-specific HPCP profiles."""
-    profiles = ("bgate", "braw", "edma")
+    """TuneBat Standard-style full-track key analysis using Essentia profiles.
+
+    Essentia's MusicExtractor computes a track-wide HPCP and evaluates
+    Temperley, Krumhansl and EDMA key profiles. Unlike the previous approach,
+    this does not let a short intro or one 12-second excerpt decide the key.
+    """
     audio = np.concatenate(sections).astype(np.float32) if sections else np.array([], dtype=np.float32)
-    if len(audio) < int(6.0 * SR):
+    if len(audio) < int(8.0 * SR):
         return "не определена", "слишком короткий фрагмент для анализа тональности", [], ""
 
-    width = min(len(audio), int(12.0 * SR))
-    if len(audio) <= width:
-        starts = [0]
-    else:
-        last = len(audio) - width
-        starts = sorted(set((0, last // 2, last)))
+    # Remove DC and protect the extractor from pathological peak levels.
+    audio = np.ascontiguousarray(audio - float(np.mean(audio)), dtype=np.float32)
+    peak = float(np.max(np.abs(audio)))
+    if peak < 1e-7:
+        return "не определена", "недостаточно гармонической информации", [], ""
+    if peak > 1.0:
+        audio = audio / peak
 
     votes: list[dict] = []
-    for section_index, start in enumerate(starts):
-        excerpt = np.ascontiguousarray(audio[start:start + width], dtype=np.float32)
-        if len(excerpt) < int(6.0 * SR):
-            continue
-        for profile in profiles:
-            try:
-                key, scale, strength = es.KeyExtractor(
-                    profileType=profile, sampleRate=SR, frameSize=4096,
-                    hopSize=2048, hpcpSize=36,
-                    averageDetuningCorrection=True, pcpThreshold=0.08,
-                    weightType="cosine",
-                )(excerpt)
-                key = _key_name(key)
-                scale = str(scale).strip().lower()
-                strength = float(strength)
-                if key not in PITCH_NAMES or scale not in ("major", "minor") or not np.isfinite(strength):
-                    continue
-                votes.append({
-                    "section": section_index, "profile": profile,
-                    "key": f"{key} {scale}", "strength": round(strength, 5),
-                })
-            except Exception:
-                logging.exception("ESSENTIA_FAST_KEY profile=%s section=%s failed", profile, section_index)
+    for profile in KEY_PROFILES:
+        try:
+            key, scale, strength = es.KeyExtractor(
+                profileType=profile,
+                sampleRate=SR,
+                frameSize=4096,
+                hopSize=2048,
+                hpcpSize=36,
+                averageDetuningCorrection=True,
+                pcpThreshold=0.2,
+                minFrequency=20.0,
+                maxFrequency=3500.0,
+                spectralPeaksThreshold=0.00001,
+                weightType="cosine",
+            )(audio)
+            key = _key_name(key)
+            scale = str(scale).strip().lower()
+            strength = float(strength)
+            if key not in PITCH_NAMES or scale not in ("major", "minor") or not np.isfinite(strength):
+                continue
+            votes.append({
+                "profile": profile,
+                "key": f"{key} {scale}",
+                "strength": round(strength, 5),
+            })
+        except Exception:
+            logging.exception("ESSENTIA_FULLTRACK_KEY profile=%s failed", profile)
 
     if not votes:
         return "не определена", "Essentia не смогла получить тональный профиль", [], ""
 
-    scores: dict[str, float] = {}
     counts: dict[str, int] = {}
+    scores: dict[str, float] = {}
     for item in votes:
         candidate = item["key"]
-        scores[candidate] = scores.get(candidate, 0.0) + max(0.01, item["strength"])
         counts[candidate] = counts.get(candidate, 0) + 1
+        scores[candidate] = scores.get(candidate, 0.0) + max(0.0, item["strength"])
 
-    ranked = sorted(scores.items(), key=lambda item: (counts[item[0]], item[1]), reverse=True)
-    winner, winner_score = ranked[0]
+    ranked = sorted(scores, key=lambda k: (counts[k], scores[k]), reverse=True)
+    winner = ranked[0]
+    winner_votes = counts[winner]
     note, mode = winner.split()
     relative_note = PITCH_NAMES[(PITCH_NAMES.index(note) + (3 if mode == "minor" else 9)) % 12]
     relative_mode = "major" if mode == "minor" else "minor"
     relative_key = f"{relative_note} {relative_mode}"
-    relative_score = scores.get(relative_key, 0.0)
-    total = len(votes)
-    winner_votes = counts.get(winner, 0)
     relative_votes = counts.get(relative_key, 0)
-    section_ids = sorted({v["section"] for v in votes})
-    section_winners = []
-    for section_id in section_ids:
-        section_votes = [v for v in votes if v["section"] == section_id]
-        section_counts: dict[str, int] = {}
-        for item in section_votes:
-            section_counts[item["key"]] = section_counts.get(item["key"], 0) + 1
-        ordered = sorted(section_counts.items(), key=lambda item: item[1], reverse=True)
-        # A section only supports a key when at least two profiles agree.
-        if ordered and ordered[0][1] >= 2 and (len(ordered) == 1 or ordered[0][1] > ordered[1][1]):
-            section_winners.append(ordered[0][0])
-        else:
-            section_winners.append(None)
-
-    section_count = len(section_ids)
-    sections_with_winner = sum(item == winner for item in section_winners)
-    clear_section_count = sum(item is not None for item in section_winners)
-
-    # Never publish a key selected by a plurality of profiles from only one
-    # part of a track. A stable key must win in at least two thirds of
-    # independently sampled sections.
-    required_sections = max(2, int(np.ceil(section_count * 2 / 3)))
-    if sections_with_winner >= required_sections and relative_votes == 0:
-        confidence = "высокая — профили и фрагменты Essentia согласны"
-    elif relative_votes:
-        confidence = "требуется проверка — профили расходятся между относительными мажором и минором"
-    elif clear_section_count < section_count or sections_with_winner < required_sections:
-        confidence = "требуется проверка — тональность не подтверждается разными фрагментами"
-    else:
-        confidence = "предварительная — недостаточно независимых совпадений"
 
     diagnostics = [
-        {"key": key, "votes": counts[key], "score": round(float(scores[key]), 5)}
-        for key, _ in ranked[:8]
+        {"key": key, "votes": counts[key], "score": round(scores[key], 5)}
+        for key in ranked
     ]
     diagnostics.append({
-        "engine": "Essentia KeyExtractor HPCP", "profiles": list(profiles),
-        "sections": section_count, "votes": votes, "relative_key": relative_key,
-        "winner_votes": winner_votes, "relative_votes": relative_votes,
-        "winner_score": round(float(winner_score), 5),
-        "relative_score": round(float(relative_score), 5),
+        "engine": "Essentia MusicExtractor-style full-track HPCP",
+        "profiles": list(KEY_PROFILES),
+        "votes": votes,
+        "winner": winner,
+        "winner_votes": winner_votes,
+        "relative_key": relative_key,
+        "relative_votes": relative_votes,
     })
-    diagnostics[-1]["section_winners"] = section_winners
-    diagnostics[-1]["required_sections"] = required_sections
-    diagnostics[-1]["clear_section_count"] = clear_section_count
-    logging.info("ESSENTIA_FAST_KEY winner=%s diagnostics=%s", winner, json.dumps(diagnostics[-1], ensure_ascii=False))
-    if sections_with_winner < required_sections:
-        # Keep the uncertain candidate in private diagnostics only.
+    logging.info(
+        "ESSENTIA_FULLTRACK_KEY winner=%s diagnostics=%s",
+        winner,
+        json.dumps(diagnostics[-1], ensure_ascii=False),
+    )
+
+    # Require an exact full-track majority. A relative major/minor split is
+    # not treated as agreement: vocalists need the actual mode, not just notes.
+    required_votes = 2
+    if winner_votes < required_votes:
+        confidence = "требуется проверка — профили полного трека не согласны"
+        return "не определена", confidence, diagnostics, ""
+
+    confidence = "профили полного трека согласны"
+    if relative_votes:
+        confidence = "требуется проверка — мажор и относительный минор неоднозначны"
         return "не определена", confidence, diagnostics, ""
     return winner, confidence, diagnostics, relative_key
 
