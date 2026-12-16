@@ -445,85 +445,133 @@ def _keynet_model():
 
 
 def _key_analysis(sections: list[np.ndarray]) -> tuple[str, str, list[dict], str]:
-    """Run the pretrained KeyNet using OpenKeyScan's published inference path.
+    """Estimate key with Essentia HPCP/chroma and established tonal profiles.
 
-    OpenKeyScan's server classifies the complete CQT spectrogram in one pass.
-    Its training data uses 100-frame crops, but the official inference server
-    deliberately passes the full track to the global-average-pooling network.
-    Match that path rather than averaging three independently cropped guesses.
+    EDM/Beatport-derived profiles are emphasized for beat-oriented material;
+    Temperley and Krumhansl provide independent classical-profile checks.
+    Each profile votes once per excerpt, preventing a single profile family
+    from dominating simply because it emits many correlated measurements.
     """
     audio = np.concatenate(sections).astype(np.float32) if sections else np.array([], dtype=np.float32)
     if len(audio) < int(8.0 * SR):
         return "не определена", "слишком короткий фрагмент для анализа тональности", [], ""
 
+    # Analyze the whole track plus up to three evenly distributed excerpts.
+    # This preserves global context while checking whether the tonic is stable.
+    width = min(len(audio), int(30.0 * SR))
+    if width == len(audio):
+        excerpts = [audio]
+    else:
+        last = len(audio) - width
+        starts = sorted(set((0, last // 2, last)))
+        excerpts = [audio[pos:pos + width] for pos in starts]
+    analysis_audio = [audio] + excerpts
+
+    # These are documented Essentia Key profile types. EDMA is optimized for
+    # electronic dance music; BRAW/BGATE are derived from Beatport material.
+    profile_weights = {
+        "edma": 0.40,
+        "bgate": 0.175,
+        "braw": 0.175,
+        "temperley": 0.125,
+        "krumhansl": 0.125,
+    }
+
     try:
-        import librosa
-        import torch
+        profile_votes: dict[str, dict[str, float]] = {}
+        diagnostics = []
+        for profile, profile_weight in profile_weights.items():
+            extractor = es.KeyExtractor(
+                profileType=profile,
+                averageDetuningCorrection=True,
+                frameSize=4096,
+                hopSize=2048,
+                hpcpSize=36,
+                maximumSpectralPeaks=60,
+                maxFrequency=3500.0,
+                windowType="hann",
+            )
+            counts: dict[str, int] = {}
+            profile_results = []
+            for excerpt_index, excerpt in enumerate(analysis_audio):
+                key_note, scale, strength = extractor(excerpt.astype(np.float32))
+                note = _key_name(str(key_note))
+                mode = str(scale).lower()
+                if mode not in ("major", "minor"):
+                    continue
+                canonical = f"{note} {mode}"
+                counts[canonical] = counts.get(canonical, 0) + 1
+                strength_value = float(strength)
+                profile_results.append({
+                    "excerpt": excerpt_index,
+                    "key": canonical,
+                    "strength": round(strength_value, 5),
+                })
 
-        model = _keynet_model()
+            if not counts:
+                continue
+            total = float(len(profile_results))
+            profile_votes[profile] = {
+                key: count / total for key, count in counts.items()
+            }
+            diagnostics.append({
+                "profile": profile,
+                "weight": profile_weight,
+                "results": profile_results,
+                "winner": max(counts, key=counts.get),
+                "agreement": round(max(counts.values()) / total, 4),
+            })
 
-        # Match OpenKeyScan's preprocess_audio(): no extra DC removal or
-        # peak normalization; retain its complete log-magnitude CQT.
-        cqt = librosa.cqt(
-            audio, sr=SR, hop_length=8820, n_bins=105,
-            bins_per_octave=24, fmin=65.0
-        )
-        spec = np.log1p(np.abs(cqt)).astype(np.float32)
-        # The reference server drops the final two CQT frames before inference.
-        spec = np.ascontiguousarray(spec[:, 0:-2])
-        if spec.shape[1] < 8:
-            return "не определена", "недостаточно данных для CNN", [], ""
+        if not profile_votes:
+            return "не определена", "Essentia не смогла извлечь устойчивую хромаграмму", [], ""
 
-        tensor = torch.from_numpy(spec).unsqueeze(0).unsqueeze(0)
-        with torch.inference_mode():
-            logits = model(tensor)
-            probabilities = torch.softmax(logits, dim=1)[0].cpu().numpy()
+        # Weighted, profile-balanced consensus across all 24 key/mode labels.
+        combined: dict[str, float] = {}
+        for profile, votes in profile_votes.items():
+            weight = profile_weights[profile]
+            for key, fraction in votes.items():
+                combined[key] = combined.get(key, 0.0) + weight * fraction
 
-        order = np.argsort(probabilities)[::-1]
-        winner_index = int(order[0])
-        winner = _KEYNET_LABELS[winner_index]
-        top_probability = float(probabilities[winner_index])
-        second_probability = float(probabilities[int(order[1])])
-        margin = top_probability - second_probability
+        ranked = sorted(combined.items(), key=lambda item: item[1], reverse=True)
+        winner, winner_score = ranked[0]
+        second_score = ranked[1][1] if len(ranked) > 1 else 0.0
+        margin = winner_score - second_score
 
         note, mode = winner.split()
-        canonical = _key_name(note) + " " + mode
         relative_note = PITCH_NAMES[
             (PITCH_NAMES.index(_key_name(note)) + (3 if mode == "minor" else 9)) % 12
         ]
         relative_mode = "major" if mode == "minor" else "minor"
         relative_key = f"{relative_note} {relative_mode}"
 
-        diagnostics = [{
-            "engine": "KeyNet CNN (OpenKeyScan reference inference)",
-            "model": "rekordcloud/openkeyscan-analyzer keynet.pt",
-            "windows": 1,
-            "input_frames": int(spec.shape[1]),
-            "winner": canonical,
-            "probability": round(top_probability, 5),
-            "margin": round(margin, 5),
+        diagnostics.append({
+            "engine": "Essentia HPCP/Chroma multi-profile consensus",
+            "profiles_used": list(profile_votes),
+            "winner": winner,
+            "score": round(float(winner_score), 5),
+            "margin": round(float(margin), 5),
             "top3": [
-                {"key": _KEYNET_LABELS[int(i)], "probability": round(float(probabilities[int(i)]), 5)}
-                for i in order[:3]
+                {"key": key, "score": round(float(score), 5)}
+                for key, score in ranked[:3]
             ],
-        }]
+            "excerpt_count": len(analysis_audio),
+        })
         logging.info(
-            "KEYNET_CNN_REFERENCE winner=%s probability=%.5f margin=%.5f frames=%d top3=%s",
-            canonical, top_probability, margin, spec.shape[1],
-            [( _KEYNET_LABELS[int(i)], round(float(probabilities[int(i)]), 5)) for i in order[:3]],
+            "KEY_ESSENTIA_HPCP winner=%s score=%.5f margin=%.5f profiles=%s top3=%s",
+            winner, winner_score, margin, list(profile_votes), ranked[:3],
         )
 
-        if margin < 0.025:
-            confidence = "требуется проверка — CNN видит близкие варианты"
-        elif top_probability < 0.12:
-            confidence = "низкая уверенность CNN — тональный центр слабый"
+        if len(profile_votes) < 4 or winner_score < 0.40 or margin < 0.10:
+            confidence = "требуется проверка — профили не согласны по тональному центру"
+        elif winner_score >= 0.65 and margin >= 0.22:
+            confidence = "высокая — EDM/Beatport и классические профили согласны"
         else:
-            confidence = "CNN определила тональность"
-        return canonical, confidence, diagnostics, relative_key
+            confidence = "умеренная — большинство тональных профилей поддерживает результат"
+        return winner, confidence, diagnostics, relative_key
 
     except Exception as exc:
-        logging.exception("KEYNET_CNN failed")
-        return "не определена", f"ошибка нейросетевого анализа: {type(exc).__name__}", [], ""
+        logging.exception("ESSENTIA_HPCP_KEY failed")
+        return "не определена", f"ошибка анализа тональности: {type(exc).__name__}", [], ""
 
 def analyze_audio_detailed(audio_path: str) -> dict:
     wav = Path(audio_path).with_suffix(".qmp3_essentia.wav")
