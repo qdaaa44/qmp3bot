@@ -542,7 +542,7 @@ async function live() {
 async function talk(text) {
   if (!text || busy) return;
   const command = text.trim().toLocaleLowerCase("ru-RU").replace(/[.!?,;:]+$/g, "");
-  if (["винил", "включи винил", "поставь пластинку", "послушай пластинку", "давай винил", "включи пластинку"].includes(command)) {
+  if (["винил", "включи винил", "поставь пластинку", "послушай пластинку", "давай винил", "включи пластинку", "слушай музыку", "послушаем музыку", "включи музыку", "давай послушаем музыку", "давай музыку", "музыку послушать"].includes(command) || /^(слушай|послушай|включи|давай) музыку$/.test(command)) {
     busy = true; hold = Date.now() + 24000; interactionHold = hold;
     line.textContent = "Кьюда услышал команду и выбирает пластинку…";
     try { await listenToVinyl(); }
