@@ -6,11 +6,14 @@ artificially forced to "high".
 """
 from __future__ import annotations
 
+import logging
 import subprocess
 from pathlib import Path
 
 import numpy as np
 import essentia.standard as es
+
+from skey_shadow import detect_skey
 
 SR = 44100
 MIN_AUDIO_SECONDS = 8.0
@@ -768,10 +771,27 @@ def analyze_audio_detailed(audio_path: str) -> dict:
         sections = _sections(audio)
         bpm, bpm_confidence, tempo_hypotheses, candidates = _tempo_analysis(sections)
         key, key_confidence, key_hypotheses, relative_key = _key_analysis(_key_sections(audio))
+
+        # S-KEY runs as a shadow model: it is recorded in private Railway logs
+        # for comparison, but never changes the public Q.mp3 answer yet.
+        skey_key = None
+        skey_top = []
+        try:
+            skey_key, skey_top = detect_skey(audio, SR)
+            logging.info(
+                "SKEY_SHADOW key=%s top=%s",
+                skey_key,
+                json.dumps(skey_top, ensure_ascii=False, separators=(",", ":")),
+            )
+        except Exception:
+            logging.exception("SKEY_SHADOW inference failed; primary key result remains unchanged")
+
         return {
             "bpm": float(bpm),
             "key": key,
             "relative_key": relative_key,
+            "skey_key": skey_key,
+            "skey_top": skey_top,
             "bpm_confidence": bpm_confidence,
             "key_confidence": key_confidence,
             "tempo_hypotheses": tempo_hypotheses,
