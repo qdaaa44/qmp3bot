@@ -128,26 +128,8 @@
   .pet:focus-visible { outline: 2px solid #e8a16b; outline-offset: 4px; border-radius: 1rem; }
   .stage { touch-action: manipulation; }
   .pet.loved { filter: drop-shadow(0 0 12px rgba(232, 161, 107, .25)); }
-  .pet.idle { animation: breathe 3.4s ease-in-out infinite; }
-  .pet.walk { animation: bob .36s ease-in-out infinite; }
-  .pet.sleep { animation: doze 4.8s ease-in-out infinite; }
-  .pet.jump { animation: hop .58s ease; }
-  .pet.eat { animation: chew .7s ease-in-out infinite; }
-  @keyframes breathe {
-    50% { transform: translateX(-50%) scaleX(var(--face,1)) scale(1.02,.98); }
-  }
-  @keyframes bob {
-    50% { transform: translateX(-50%) scaleX(var(--face,1)) translateY(-10px); }
-  }
-  @keyframes doze {
-    50% { transform: translateX(-50%) scaleX(var(--face,1)) rotate(-1.6deg); }
-  }
-  @keyframes hop {
-    38% { transform: translateX(-50%) scaleX(var(--face,1)) translateY(-48px); }
-  }
-  @keyframes chew {
-    40% { transform: translateX(-50%) scaleX(var(--face,1)) rotate(-2deg); }
-  }
+  /* Не анимируем контейнер: он отвечает только за позицию в комнате.
+     Все движения тела идут на img, поэтому transform не конфликтует с центровкой. */
   .line {
     min-height: 3.2rem; margin-top: .8rem; padding: .8rem 1rem;
     background: #1e1a17; border-radius: 1rem;
@@ -337,7 +319,7 @@ function go(dest) {
   face = dest < x ? -1 : 1;
   const distance = Math.abs(dest - x);
   const travelMs = Math.max(520, Math.min(2100, distance * 23));
-  pet.style.transitionDuration = travelMs + "ms";
+  pet.style.transitionDuration = travelMs + "ms, 500ms";
   x = dest;
   pet.style.left = x + "%";
   pet.style.setProperty("--face", face);
