@@ -1,3 +1,10 @@
+FROM rust:1.85-slim AS trailmix-builder
+RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+RUN git clone --depth 1 --branch key-lime-paper-v1 https://github.com/djpardis/trailmix.git /trailmix \
+    && cd /trailmix \
+    && cargo build --release -p trailmix-cli
+
 FROM python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -16,15 +23,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 ENV PATH="/usr/local/bin:${PATH}"
 WORKDIR /app
 
-# Install Python dependencies and the yt-dlp PO-token provider plugin.
+# Copy the locally built trailmix analyzer (MIT OR Apache-2.0).\nCOPY --from=trailmix-builder /trailmix/target/release/trailmix-cli /usr/local/bin/trailmix-cli\n\n# Install Python dependencies and the yt-dlp PO-token provider plugin.
 COPY requirements.txt .
 RUN pip install --no-cache-dir --upgrade -r requirements.txt
-
-# Pinned community ONNX export of Deezer S-KEY. Verify bytes before using it.
-ENV SKEY_ONNX_PATH=/opt/skey.onnx
-RUN mkdir -p /opt \
-    && curl -fL --retry 3 "https://huggingface.co/aaatmy/skey-onnx/resolve/main/skey.onnx" -o /opt/skey.onnx \
-    && echo "50bac66d5b02868afad07a0b159f08495cc3f5d8492654587e828ed4686412b1  /opt/skey.onnx" | sha256sum -c -
 
 # Build the provider's local HTTP server. It is bound to loopback only.
 RUN git clone --depth 1 --branch 2.0.2 https://github.com/Brainicism/bgutil-ytdlp-pot-provider.git /opt/bgutil-ytdlp-pot-provider \
