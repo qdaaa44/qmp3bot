@@ -335,105 +335,210 @@ def _tempo_analysis(sections: list[np.ndarray]) -> tuple[float, str, list[dict],
     return float(selected_bpm), confidence, ranked[:5], raw
 
 
-def _key_analysis(sections: list[np.ndarray]) -> tuple[str, str, list[dict], str]:
-    """TuneBat Standard-style full-track key analysis using Essentia profiles.
+# KeyNet CNN checkpoint from rekordcloud/openkeyscan-analyzer (MIT repository).
+# The 24 output classes follow the Camelot ordering used by its training dataset.
+_KEYNET_URL = (
+    "https://raw.githubusercontent.com/rekordcloud/openkeyscan-analyzer/"
+    "6a2915f43b3bf2c825ddf508e2a703ffd4df8fb6/checkpoints/keynet.pt"
+)
+_KEYNET_GIT_BLOB_SHA1 = "c3c4d4f923041af3059288cac0bed12c6566617e"
+_KEYNET_LABELS = (
+    "G# minor", "D# minor", "A# minor", "F minor",
+    "C minor", "G minor", "D minor", "A minor",
+    "E minor", "B minor", "F# minor", "C# minor",
+    "B major", "F# major", "C# major", "G# major",
+    "D# major", "A# major", "F major", "C major",
+    "G major", "D major", "A major", "E major",
+)
+_KEYNET_MODEL = None
 
-    Essentia's MusicExtractor computes a track-wide HPCP and evaluates
-    Temperley, Krumhansl and EDMA key profiles. Unlike the previous approach,
-    this does not let a short intro or one 12-second excerpt decide the key.
+
+def _keynet_model():
+    """Load and cache the small pretrained CNN; verify the pinned Git object."""
+    global _KEYNET_MODEL
+    if _KEYNET_MODEL is not None:
+        return _KEYNET_MODEL
+
+    import hashlib
+    import urllib.request
+    import torch
+    import torch.nn as nn
+
+    class BasicConv2d(nn.Module):
+        def __init__(self, in_channels, out_channels, kernel_size):
+            super().__init__()
+            self.conv = nn.Conv2d(
+                in_channels, out_channels, kernel_size,
+                padding="same", bias=False
+            )
+            self.bn = nn.BatchNorm2d(out_channels)
+            self.elu = nn.ELU(inplace=True)
+
+        def forward(self, x):
+            return self.elu(self.bn(self.conv(x)))
+
+    class KeyNet(nn.Module):
+        def __init__(self):
+            super().__init__()
+            nf = 20
+            self.conv1 = BasicConv2d(1, nf, 5)
+            self.conv2 = BasicConv2d(nf, nf, 3)
+            self.pool1 = nn.MaxPool2d(2)
+            self.dropout1 = nn.Dropout2d(p=0.5)
+            self.conv3 = BasicConv2d(nf, 2 * nf, 3)
+            self.conv4 = BasicConv2d(2 * nf, 2 * nf, 3)
+            self.pool2 = nn.MaxPool2d(2)
+            self.dropout2 = nn.Dropout2d(p=0.5)
+            self.conv5 = BasicConv2d(2 * nf, 4 * nf, 3)
+            self.conv6 = BasicConv2d(4 * nf, 4 * nf, 3)
+            self.pool3 = nn.MaxPool2d(2)
+            self.dropout3 = nn.Dropout2d(p=0.5)
+            self.conv7 = BasicConv2d(4 * nf, 8 * nf, 3)
+            self.dropout4 = nn.Dropout2d(p=0.5)
+            self.conv8 = BasicConv2d(8 * nf, 8 * nf, 3)
+            self.dropout5 = nn.Dropout2d(p=0.5)
+            self.conv9 = BasicConv2d(8 * nf, 24, 1)
+            self.global_avgpool = nn.AdaptiveAvgPool2d((1, 1))
+
+        def forward(self, x):
+            x = self.dropout1(self.pool1(self.conv2(self.conv1(x))))
+            x = self.dropout2(self.pool2(self.conv4(self.conv3(x))))
+            x = self.dropout3(self.pool3(self.conv6(self.conv5(x))))
+            x = self.dropout4(self.conv7(x))
+            x = self.dropout5(self.conv8(x))
+            x = self.conv9(x)
+            return torch.flatten(self.global_avgpool(x), 1)
+
+    model_path = Path("/tmp/qmp3-keynet-cnn.pt")
+    valid = False
+    if model_path.exists():
+        try:
+            data = model_path.read_bytes()
+            git_sha = hashlib.sha1(
+                b"blob " + str(len(data)).encode("ascii") + b"\0" + data
+            ).hexdigest()
+            valid = git_sha == _KEYNET_GIT_BLOB_SHA1
+        except OSError:
+            valid = False
+    if not valid:
+        model_path.unlink(missing_ok=True)
+        request = urllib.request.Request(
+            _KEYNET_URL, headers={"User-Agent": "Qmp3-KeyAnalyzer/1.0"}
+        )
+        with urllib.request.urlopen(request, timeout=25) as response:
+            data = response.read()
+        git_sha = hashlib.sha1(
+            b"blob " + str(len(data)).encode("ascii") + b"\0" + data
+        ).hexdigest()
+        if git_sha != _KEYNET_GIT_BLOB_SHA1:
+            raise RuntimeError("KeyNet checkpoint checksum mismatch")
+        model_path.write_bytes(data)
+
+    torch.set_num_threads(2)
+    model = KeyNet()
+    state = torch.load(str(model_path), map_location="cpu", weights_only=True)
+    model.load_state_dict(state, strict=True)
+    model.eval()
+    _KEYNET_MODEL = model
+    logging.info("KEYNET_CNN loaded pretrained 24-class model; checkpoint verified")
+    return _KEYNET_MODEL
+
+
+def _key_analysis(sections: list[np.ndarray]) -> tuple[str, str, list[dict], str]:
+    """Estimate global key with a pretrained 24-class CNN, not key-profile voting.
+
+    The frontend matches the model's training representation: 44.1 kHz CQT,
+    105 bins, 24 bins/octave, 65 Hz minimum, 0.2 s hop and log magnitude.
+    Several overlapping 20-second windows are classified and their calibrated
+    softmax distributions are averaged, reducing intro/outro bias.
     """
     audio = np.concatenate(sections).astype(np.float32) if sections else np.array([], dtype=np.float32)
     if len(audio) < int(8.0 * SR):
         return "не определена", "слишком короткий фрагмент для анализа тональности", [], ""
 
-    # Remove DC and protect the extractor from pathological peak levels.
-    audio = np.ascontiguousarray(audio - float(np.mean(audio)), dtype=np.float32)
-    peak = float(np.max(np.abs(audio)))
-    if peak < 1e-7:
-        return "не определена", "недостаточно гармонической информации", [], ""
-    if peak > 1.0:
-        audio = audio / peak
+    try:
+        import librosa
+        import torch
 
-    votes: list[dict] = []
-    for profile in KEY_PROFILES:
-        try:
-            key, scale, strength = es.KeyExtractor(
-                profileType=profile,
-                sampleRate=SR,
-                frameSize=4096,
-                hopSize=2048,
-                hpcpSize=36,
-                averageDetuningCorrection=True,
-                pcpThreshold=0.2,
-                minFrequency=20.0,
-                maxFrequency=3500.0,
-                spectralPeaksThreshold=0.00001,
-                weightType="cosine",
-            )(audio)
-            key = _key_name(key)
-            scale = str(scale).strip().lower()
-            strength = float(strength)
-            if key not in PITCH_NAMES or scale not in ("major", "minor") or not np.isfinite(strength):
-                continue
-            votes.append({
-                "profile": profile,
-                "key": f"{key} {scale}",
-                "strength": round(strength, 5),
-            })
-        except Exception:
-            logging.exception("ESSENTIA_FULLTRACK_KEY profile=%s failed", profile)
+        model = _keynet_model()
+        audio = np.ascontiguousarray(audio - float(np.mean(audio)), dtype=np.float32)
+        peak = float(np.max(np.abs(audio)))
+        if peak < 1e-7:
+            return "не определена", "недостаточно гармонической информации", [], ""
+        if peak > 1.0:
+            audio = audio / peak
 
-    if not votes:
-        return "не определена", "Essentia не смогла получить тональный профиль", [], ""
+        # This is the same CQT representation used to train the CNN.
+        cqt = librosa.cqt(
+            audio, sr=SR, hop_length=8820, n_bins=105,
+            bins_per_octave=24, fmin=65.0
+        )
+        spec = np.log1p(np.abs(cqt)).astype(np.float32)
+        if spec.shape[1] < 100:
+            spec = np.pad(spec, ((0, 0), (0, 100 - spec.shape[1])), mode="edge")
 
-    counts: dict[str, int] = {}
-    scores: dict[str, float] = {}
-    for item in votes:
-        candidate = item["key"]
-        counts[candidate] = counts.get(candidate, 0) + 1
-        scores[candidate] = scores.get(candidate, 0.0) + max(0.0, item["strength"])
+        # Analyze early, middle and late material; each window is ~20 seconds.
+        last = max(0, spec.shape[1] - 100)
+        starts = sorted(set((0, last // 2, last)))
+        window_probabilities = []
+        window_predictions = []
+        with torch.inference_mode():
+            for frame_start in starts:
+                chunk = np.ascontiguousarray(spec[:, frame_start:frame_start + 100])
+                tensor = torch.from_numpy(chunk).unsqueeze(0).unsqueeze(0)
+                logits = model(tensor)
+                probabilities = torch.softmax(logits, dim=1)[0].cpu().numpy()
+                window_probabilities.append(probabilities)
+                window_predictions.append(int(np.argmax(probabilities)))
 
-    ranked = sorted(scores, key=lambda k: (counts[k], scores[k]), reverse=True)
-    winner = ranked[0]
-    winner_votes = counts[winner]
-    note, mode = winner.split()
-    relative_note = PITCH_NAMES[(PITCH_NAMES.index(note) + (3 if mode == "minor" else 9)) % 12]
-    relative_mode = "major" if mode == "minor" else "minor"
-    relative_key = f"{relative_note} {relative_mode}"
-    relative_votes = counts.get(relative_key, 0)
+        mean_probabilities = np.mean(np.stack(window_probabilities), axis=0)
+        order = np.argsort(mean_probabilities)[::-1]
+        winner_index = int(order[0])
+        winner = _KEYNET_LABELS[winner_index]
+        top_probability = float(mean_probabilities[winner_index])
+        second_probability = float(mean_probabilities[int(order[1])])
+        margin = top_probability - second_probability
 
-    diagnostics = [
-        {"key": key, "votes": counts[key], "score": round(scores[key], 5)}
-        for key in ranked
-    ]
-    diagnostics.append({
-        "engine": "Essentia MusicExtractor-style full-track HPCP",
-        "profiles": list(KEY_PROFILES),
-        "votes": votes,
-        "winner": winner,
-        "winner_votes": winner_votes,
-        "relative_key": relative_key,
-        "relative_votes": relative_votes,
-    })
-    logging.info(
-        "ESSENTIA_FULLTRACK_KEY winner=%s diagnostics=%s",
-        winner,
-        json.dumps(diagnostics[-1], ensure_ascii=False),
-    )
+        # Convert model's flat spelling to Q.mp3's canonical sharp spelling.
+        note, mode = winner.split()
+        canonical = _key_name(note) + " " + mode
+        relative_note = PITCH_NAMES[
+            (PITCH_NAMES.index(_key_name(note)) + (3 if mode == "minor" else 9)) % 12
+        ]
+        relative_mode = "major" if mode == "minor" else "minor"
+        relative_key = f"{relative_note} {relative_mode}"
 
-    # Require an exact full-track majority. A relative major/minor split is
-    # not treated as agreement: vocalists need the actual mode, not just notes.
-    required_votes = 2
-    if winner_votes < required_votes:
-        confidence = "требуется проверка — профили полного трека не согласны"
-        return "не определена", confidence, diagnostics, ""
+        diagnostics = [{
+            "engine": "KeyNet CNN (24-class, pretrained)",
+            "model": "rekordcloud/openkeyscan-analyzer keynet.pt",
+            "windows": len(window_probabilities),
+            "window_predictions": [_KEYNET_LABELS[i] for i in window_predictions],
+            "winner": canonical,
+            "probability": round(top_probability, 5),
+            "margin": round(margin, 5),
+            "top3": [
+                {"key": _KEYNET_LABELS[int(i)], "probability": round(float(mean_probabilities[int(i)]), 5)}
+                for i in order[:3]
+            ],
+        }]
+        logging.info(
+            "KEYNET_CNN winner=%s probability=%.5f margin=%.5f windows=%s",
+            canonical, top_probability, margin,
+            [_KEYNET_LABELS[i] for i in window_predictions],
+        )
 
-    confidence = "профили полного трека согласны"
-    if relative_votes:
-        confidence = "требуется проверка — мажор и относительный минор неоднозначны"
-        return "не определена", confidence, diagnostics, ""
-    return winner, confidence, diagnostics, relative_key
+        if margin < 0.025:
+            confidence = "требуется проверка — CNN видит близкие варианты"
+        elif top_probability < 0.12:
+            confidence = "низкая уверенность CNN — тональный центр слабый"
+        else:
+            confidence = "CNN определила тональность"
+        return canonical, confidence, diagnostics, relative_key
 
+    except Exception as exc:
+        logging.exception("KEYNET_CNN failed")
+        return "не определена", f"ошибка нейросетевого анализа: {type(exc).__name__}", [], ""
+ 
 def analyze_audio_detailed(audio_path: str) -> dict:
     wav = Path(audio_path).with_suffix(".qmp3_essentia.wav")
     try:
