@@ -14,7 +14,7 @@ from pathlib import Path
 import numpy as np
 import essentia.standard as es
 
-from skey_shadow import detect_skey
+from trailmix_shadow import detect_trailmix
 
 SR = 44100
 MIN_AUDIO_SECONDS = 8.0
@@ -773,26 +773,26 @@ def analyze_audio_detailed(audio_path: str) -> dict:
         bpm, bpm_confidence, tempo_hypotheses, candidates = _tempo_analysis(sections)
         key, key_confidence, key_hypotheses, relative_key = _key_analysis(_key_sections(audio))
 
-        # S-KEY runs as a shadow model: it is recorded in private Railway logs
-        # for comparison, but never changes the public Q.mp3 answer yet.
-        skey_key = None
-        skey_top = []
+        # trail mix runs in shadow mode: private comparison only. It never
+        # changes the public Q.mp3 answer until validated against reference beats.
+        trailmix_key = None
+        trailmix_details = {}
         try:
-            skey_key, skey_top = detect_skey(audio, SR)
+            trailmix_key, trailmix_details = detect_trailmix(audio_path)
             logging.info(
-                "SKEY_SHADOW key=%s top=%s",
-                skey_key,
-                json.dumps(skey_top, ensure_ascii=False, separators=(",", ":")),
+                "TRAILMIX_SHADOW key=%s details=%s",
+                trailmix_key,
+                json.dumps(trailmix_details, ensure_ascii=False, separators=(",", ":")),
             )
         except Exception:
-            logging.exception("SKEY_SHADOW inference failed; primary key result remains unchanged")
+            logging.exception("TRAILMIX_SHADOW inference failed; primary key result remains unchanged")
 
         return {
             "bpm": float(bpm),
             "key": key,
             "relative_key": relative_key,
-            "skey_key": skey_key,
-            "skey_top": skey_top,
+            "trailmix_key": trailmix_key,
+            "trailmix_details": trailmix_details,
             "bpm_confidence": bpm_confidence,
             "key_confidence": key_confidence,
             "tempo_hypotheses": tempo_hypotheses,
