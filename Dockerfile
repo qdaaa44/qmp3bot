@@ -23,7 +23,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 ENV PATH="/usr/local/bin:${PATH}"
 WORKDIR /app
 
-# Copy the locally built trailmix analyzer (MIT OR Apache-2.0).\nCOPY --from=trailmix-builder /trailmix/target/release/trailmix-cli /usr/local/bin/trailmix-cli\n\n# Install Python dependencies and the yt-dlp PO-token provider plugin.
+# Copy the locally built trailmix analyzer (MIT OR Apache-2.0).
+COPY --from=trailmix-builder /trailmix/target/release/trailmix-cli /usr/local/bin/trailmix-cli
+
+# Install Python dependencies and the yt-dlp PO-token provider plugin.
 COPY requirements.txt .
 RUN pip install --no-cache-dir --upgrade -r requirements.txt
 
