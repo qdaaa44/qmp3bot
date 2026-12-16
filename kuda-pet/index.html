@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#101311">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Кьюда">
+  <meta name="description" content="Кьюда — маленький виртуальный питомец Q.mp3">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="apple-touch-icon" href="../miniapp/pet/idle.png">
+  <link rel="stylesheet" href="./style.css">
+  <title>Кьюда — питомец Q.mp3</title>
+</head>
+<body>
+  <main class="app">
+    <header class="topbar">
+      <a class="brand" href="#" aria-label="Q.mp3"><span class="brand-mark">Q</span><span>Q.mp3 <small>pet edition</small></span></a>
+      <span class="live"><i></i> ДОМА</span>
+    </header>
+
+    <section class="scene" aria-label="Комната Кьюды">
+      <div class="room-glow"></div>
+      <div class="window"><span></span><span></span><span></span></div>
+      <div class="room-label">КОМНАТА КЬЮДЫ <b>№ 001</b></div>
+      <div class="bubble" id="bubble" aria-live="polite">Йо. Чё будем делать?</div>
+      <button class="pet-stage" id="petStage" aria-label="Погладить Кьюду">
+        <span class="shadow"></span>
+        <img id="pet" src="../miniapp/pet/idle.png" alt="Кьюда — твой виртуальный питомец">
+        <span class="spark" id="spark">✦</span>
+      </button>
+      <div class="floor"></div>
+      <div class="scene-hint">НАЖМИ НА КЬЮДУ, ЧТОБЫ ПОГЛАДИТЬ</div>
+    </section>
+
+    <section class="status">
+      <div class="status-heading"><div><span class="eyebrow">ТВОЙ ПИТОМЕЦ</span><h1>Кьюда<span>®</span></h1></div><span class="mood" id="mood">спокойный</span></div>
+      <div class="meters">
+        <div class="meter"><div class="meter-label"><span>🍔 Голод</span><b id="hungerText">32%</b></div><div class="track"><i id="hungerBar"></i></div></div>
+        <div class="meter"><div class="meter-label"><span>⚡ Энергия</span><b id="energyText">78%</b></div><div class="track"><i id="energyBar"></i></div></div>
+        <div class="meter"><div class="meter-label"><span>♡ Настроение</span><b id="happyText">84%</b></div><div class="track"><i id="happyBar"></i></div></div>
+      </div>
+    </section>
+
+    <section class="actions">
+      <div class="section-title"><span>ЧТО ДЕЛАЕМ?</span><span class="tiny">ВЫБЕРИ ДЕЙСТВИЕ</span></div>
+      <div class="action-grid">
+        <button class="action" data-action="feed"><span class="action-icon">🍔</span><span><b>Покормить</b><small>Он проголодался</small></span><span class="chevron">↗</span></button>
+        <button class="action" data-action="play"><span class="action-icon">🎮</span><span><b>Поиграть</b><small>Поднять настроение</small></span><span class="chevron">↗</span></button>
+        <button class="action" data-action="sleep"><span class="action-icon">🌙</span><span><b>Уложить спать</b><small>Восстановить силы</small></span><span class="chevron">↗</span></button>
+        <button class="action" data-action="pet"><span class="action-icon">✋</span><span><b>Погладить</b><small>Немного внимания</small></span><span class="chevron">↗</span></button>
+      </div>
+    </section>
+    <footer><span>Q.MP3 / КЬЮДА</span><span>СДЕЛАНО С СОУСОМ <b>●</b></span></footer>
+  </main>
+  <script src="./app.js"></script>
+</body>
+</html>
