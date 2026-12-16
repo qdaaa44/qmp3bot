@@ -198,6 +198,22 @@
   }
   .send { width: 2.75rem; background: #e85d2a; color: #1a0c06; font-weight: 700; }
   .send:disabled { opacity: .4; }
+
+  .stage.vinyl-scene::after {
+    content:"♫"; position:absolute; z-index:4; left:73%; top:53%;
+    width:clamp(54px,15%,88px); aspect-ratio:1; display:grid; place-items:center;
+    border-radius:12px; color:#e7c49b; font-size:clamp(25px,7vw,42px);
+    background:radial-gradient(circle at center,#171311 0 8%,#b78a5d 9% 11%,#29211d 12% 58%,#090807 60% 100%);
+    border:3px solid #9c7655; box-shadow:0 5px 16px #0009;
+    animation:vinyl-spin 2.4s linear infinite;
+  }
+  .stage.vinyl-scene::before {
+    content:""; position:absolute; z-index:3; left:70%; top:49%;
+    width:clamp(64px,18%,104px); aspect-ratio:1; border-radius:14px;
+    background:#60452f; border:2px solid #b38a61; opacity:.95;
+    box-shadow:0 7px 15px #0008;
+  }
+  @keyframes vinyl-spin { to { transform:rotate(360deg); } }
 </style>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600&family=Syne:wght@700&display=swap">
 </head>
@@ -243,7 +259,7 @@ const pet = document.getElementById("pet");
 const sprite = document.getElementById("sprite");
 const line = document.getElementById("line");
 const menu = document.getElementById("menu");
-const ROOM_SPOTS = { bed: 16, rug: 48, window: 51, paint: 43, desk: 76 };
+const ROOM_SPOTS = { bed: 16, rug: 48, window: 51, paint: 43, desk: 76, vinyl: 68 };
 let x = ROOM_SPOTS.desk, face = 1, hold = 0, busy = false;
 const STORE_KEY = "qmp3-kuda-v1";
 let saved = {};
@@ -411,6 +427,29 @@ async function paintPicture() {
   show("idle", "idle"); await wait(1800);
 }
 
+
+async function listenToVinyl() {
+  show("walk", "walk");
+  const travel = go(ROOM_SPOTS.vinyl);
+  say("Кьюда выбрал пластинку. Сейчас будет музыка…");
+  await wait(travel + 180);
+  roomStage.classList.add("vinyl-scene");
+  recordPlaying = true;
+  show("sway", "sway");
+  say(pick(["Поставил любимую пластинку. Хороший звук…", "Вот это грув. Можно слушать бесконечно.", "Кьюда устроил себе маленький музыкальный перерыв."]));
+  await wait(7200);
+  show("dance", "dance");
+  say("Кьюда тихонько пританцовывает под винил.");
+  await wait(2800);
+  roomStage.classList.remove("vinyl-scene");
+  recordPlaying = false;
+  show("walk", "walk");
+  const back = go(ROOM_SPOTS.desk);
+  say("Пластинка закончилась. Возвращаюсь к делам.");
+  await wait(back + 150);
+  show("idle", "idle");
+}
+
 async function live() {
   await wait(800);
   while (true) {
@@ -425,7 +464,7 @@ async function live() {
     if (night) {
       await sleepInBed(12000); await wait(2400); continue;
     }
-    if (roll < 0.20) { await paintPicture(); await wait(1800); continue; }
+    if (roll < 0.16) { await paintPicture(); await wait(1800); continue; }\n    if (roll < 0.25) { await listenToVinyl(); await wait(2200); continue; }
     if (roll < 0.30) {
       await sleepInBed(5500); await wait(1600); continue;
     }
