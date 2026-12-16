@@ -272,7 +272,7 @@ const pet = document.getElementById("pet");
 const sprite = document.getElementById("sprite");
 const line = document.getElementById("line");
 const menu = document.getElementById("menu");
-const ROOM_SPOTS = { bed: 16, rug: 48, window: 51, paint: 43, desk: 76, vinyl: 68 };
+const ROOM_SPOTS = { bed: 16, rug: 48, window: 51, paint: 43, desk: 76, vinyl: 42 };
 let x = ROOM_SPOTS.desk, face = 1, hold = 0, busy = false;
 const STORE_KEY = "qmp3-kuda-v1";
 let saved = {};
@@ -466,12 +466,19 @@ async function listenToVinyl() {
   await wait(650);
 
   show("walk", "walk");
-  const toFloor = go(ROOM_SPOTS.rug + 5);
+  const toFloor = go(ROOM_SPOTS.rug);
   await wait(toFloor + 250);
   vinylCarrying = false;
-  placeVinyl(ROOM_SPOTS.rug + 5, false);
+  placeVinyl(ROOM_SPOTS.rug, false);
   vinylPlayer.classList.remove("carrying");
   await wait(520);
+
+  // После установки Кьюда отходит вправо, чтобы не перекрывать проигрыватель.
+  show("walk", "walk");
+  const stepAside = go(68);
+  say("Поставил пластинку и отходит в сторону. Теперь всё видно.");
+  await wait(stepAside + 180);
+
   vinylPlayer.classList.add("playing");
   recordPlaying = true;
   syncRoom();
