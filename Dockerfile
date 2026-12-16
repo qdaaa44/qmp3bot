@@ -20,6 +20,12 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir --upgrade -r requirements.txt
 
+# Pinned community ONNX export of Deezer S-KEY. Verify bytes before using it.
+ENV SKEY_ONNX_PATH=/opt/skey.onnx
+RUN mkdir -p /opt \
+    && curl -fL --retry 3 "https://huggingface.co/aaatmy/skey-onnx/resolve/main/skey.onnx" -o /opt/skey.onnx \
+    && echo "50bac66d5b02868afad07a0b159f08495cc3f5d8492654587e828ed4686412b1  /opt/skey.onnx" | sha256sum -c -
+
 # Build the provider's local HTTP server. It is bound to loopback only.
 RUN git clone --depth 1 --branch 2.0.2 https://github.com/Brainicism/bgutil-ytdlp-pot-provider.git /opt/bgutil-ytdlp-pot-provider \
     && cd /opt/bgutil-ytdlp-pot-provider/server \
