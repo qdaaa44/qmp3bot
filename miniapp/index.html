@@ -412,27 +412,27 @@ async function live() {
     if (night) {
       await sleepInBed(12000); await wait(2400); continue;
     }
-    if (roll < 0.10) { await paintPicture(); await wait(1800); continue; }
-    if (roll < 0.22) {
+    if (roll < 0.20) { await paintPicture(); await wait(1800); continue; }
+    if (roll < 0.30) {
       await sleepInBed(5500); await wait(1600); continue;
     }
-    if (roll < 0.54) {
+    if (roll < 0.60) {
       show("walk", "walk"); const travel = go(Math.random() < 0.5 ? ROOM_SPOTS.rug : ROOM_SPOTS.desk); say(pick(SELF.walk)); await wait(travel + 120);
       show("happy", "eat"); say(pick(SELF.eat)); await wait(4000);
       show("idle", "idle"); await wait(2600); continue;
     }
-    if (roll < 0.80) {
+    if (roll < 0.82) {
       show("walk", "walk"); const travel = go(ROOM_SPOTS.rug + (Math.random() * 24 - 12)); say(pick(SELF.walk)); await wait(travel + 120);
       if (Math.random() < 0.55) { show("jump", "jump"); await wait(600); }
       show("idle", "idle"); say(pick(SELF.sit)); await wait(4600); continue;
     }
-    if (roll < 0.87) {
+    if (roll < 0.91) {
       show("walk", "walk"); const travel = go(ROOM_SPOTS.window); say("Кьюда подошёл к окну и разглядывает, что там снаружи."); await wait(travel + 120);
       show("peek", "peek"); await wait(1900);
       show("look", "look"); say("Кажется, там кто-то прошёл…"); await wait(2400);
       show("idle", "idle"); await wait(1800); continue;
     }
-    if (roll < 0.94) {
+    if (roll < 0.97) {
       show("walk", "walk"); const travel = go(ROOM_SPOTS.rug); await wait(travel + 120);
       show("sway", "sway"); say("Кьюда тихонько качается в такт музыке."); await wait(4400);
       show("idle", "idle"); await wait(1400); continue;
