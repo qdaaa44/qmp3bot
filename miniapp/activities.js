@@ -145,12 +145,12 @@
       ? '<path class="spark" d="M103 20l8-6m-2 17l11 2m-19-1l-4 9" stroke="#f2d89d" stroke-width="3"/>'
       : '<path class="spark" d="M109 20l3-7m0 12l8 2" stroke="#e7c77d" stroke-width="3" fill="none"/>';
     // The real room sprite stays visible; this overlay contains only props and a reaching arm.
-    const arm = '<g class="activity-reach"><path d="M4 112Q42 102 82 92T151 82" fill="none" stroke="#211918" stroke-width="13" stroke-linecap="round"/><path d="M4 109Q42 99 82 89T151 79" fill="none" stroke="#b99575" stroke-width="7" stroke-linecap="round"/><ellipse class="activity-hand" cx="153" cy="78" rx="8" ry="6"/></g>';
+    const arm = '<g class="activity-reach"><path d="M48 132Q83 119 112 112T165 105" fill="none" stroke="#211918" stroke-width="15" stroke-linecap="round"/><path d="M48 129Q83 116 112 109T165 102" fill="none" stroke="#b99575" stroke-width="9" stroke-linecap="round"/><ellipse class="activity-hand" cx="171" cy="103" rx="9" ry="7"/></g>';
     return '<svg class="kuda-activity-art" viewBox="0 0 320 170" role="img" aria-label="' + item.title + '">'+
-      '<ellipse class="prop-shadow" cx="194" cy="158" rx="122" ry="8"/>'+
-      '<g class="target-position" transform="translate(226 72) scale(.66)"><g class="target-motion">'+target+'</g></g>'+
+      '<ellipse class="prop-shadow" cx="222" cy="158" rx="92" ry="7"/>'+
+      '<g class="target-position" transform="translate(244 91) scale(.56)"><g class="target-motion">'+target+'</g></g>'+
       arm+
-      '<g class="tool-position" transform="translate(142 48) scale(.62)"><g class="tool-motion">'+tool+'</g></g>'+extra+'</svg>';
+      '<g class="tool-position" transform="translate(150 65) scale(.56)"><g class="tool-motion">'+tool+'</g></g>'+extra+'</svg>';
   }
   const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
   let active = null, activePromise = null, lastId = "";
@@ -175,7 +175,7 @@
       scene.className = "kuda-activity-scene act-" + item.action;
       const fromRight = item.spot > 60;
       scene.classList.toggle("from-right", fromRight);
-      scene.style.left = Math.max(0, Math.min(54, item.spot - 14)) + "%";
+      scene.style.left = Math.max(0, Math.min(48, item.spot - 26)) + "%";
       scene.innerHTML = art(item) + '<div class="kuda-activity-caption">' + item.title + '</div>';
       ctx.stage.classList.add("activity-running");
       const setPose = (pose) => {
