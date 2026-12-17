@@ -11,16 +11,16 @@
     ["make_beat","Собирает бит",76,"look","sway","press","drumpad","mixer","Кьюда нажимает пэды и крутит ручки микшера."],
     ["tune_guitar","Настраивает гитару",48,"look","sway","tune","tuningkey","guitar","Кьюда подкручивает колок и проверяет струну."],
     ["water_cactus","Опрыскивает кактус",51,"peek","happy","spray","sprayer","cactus","Кьюда распыляет воду на кактус."],
-    ["feed_fish","Кормит рыбок",51,"peek","look","sprinkle","fishbowl","fishfood","Кьюда сыплет корм в аквариум, рыбки подплывают."],
+    ["feed_fish","Кормит рыбок",51,"peek","look","sprinkle","fishfood","fishbowl","Кьюда сыплет корм в аквариум, рыбки подплывают."],
     ["fold_laundry","Складывает вещи",16,"look","stretch","fold","shirt","laundrybasket","Кьюда складывает футболку и кладёт её в корзину."],
-    ["dance_mirror","Танцует перед зеркалом",48,"dance","excited","bounce","mirror","speaker","Кьюда танцует перед зеркалом под музыку."],
-    ["shadow_boxing","Тренируется",48,"jump","dance","punch","punchbag","glove","Кьюда бьёт по небольшой боксёрской груше."],
-    ["yoga","Делает растяжку",16,"stretch","sway","glow","yogamat","waterbottle","Кьюда тянется на коврике рядом с бутылкой воды."],
+    ["dance_mirror","Танцует перед зеркалом",48,"dance","excited","bounce","speaker","mirror","Кьюда танцует перед зеркалом под музыку."],
+    ["shadow_boxing","Тренируется",48,"jump","dance","punch","glove","punchbag","Кьюда бьёт по небольшой боксёрской груше."],
+    ["yoga","Делает растяжку",16,"stretch","sway","glow","waterbottle","yogamat","Кьюда тянется на коврике рядом с бутылкой воды."],
     ["juggle","Жонглирует",48,"excited","jump","toss","ball","ball","Кьюда подбрасывает и ловит мячи."],
     ["build_tower","Строит башню",48,"sit","look","stack","blocks","blocks","Кьюда ставит кубик на башню."],
-    ["solve_puzzle","Собирает пазл",76,"sit","look","place","puzzle","puzzlepiece","Кьюда подбирает деталь и вставляет её в пазл."],
+    ["solve_puzzle","Собирает пазл",76,"sit","look","place","puzzlepiece","puzzle","Кьюда подбирает деталь и вставляет её в пазл."],
     ["draw_doodle","Рисует каракули",43,"paint","excited","write","crayon","paper","Кьюда рисует цветным карандашом на листе."],
-    ["read_comic","Читает комикс",16,"sit","excited","read","comic","bookmark","Кьюда листает раскрытый комикс."],
+    ["read_comic","Читает комикс",16,"sit","excited","read","bookmark","comic","Кьюда листает раскрытый комикс."],
     ["listen_radio","Слушает радио",42,"sway","look","tune","radio","antenna","Кьюда настраивает радиоприёмник и слушает волну."],
     ["practice_dj","Пробует себя диджеем",42,"dance","sway","spin","vinyl","turntable","Кьюда ставит пластинку и крутит диск."],
     ["sing_along","Подпевает песне",42,"dance","excited","bounce","microphone","musicstand","Кьюда поёт в микрофон перед нотной стойкой."],
@@ -31,7 +31,7 @@
     ["make_sandwich","Готовит бутерброд",76,"eat","happy","stack","bread","sandwich","Кьюда кладёт начинку между ломтиками хлеба."],
     ["drink_water","Пьёт воду",76,"eat","happy","bounce","bottle","glass","Кьюда поднимает бутылку и наливает воду в стакан."],
     ["eat_cookie","Ест печенье",76,"eat","excited","bounce","cookie","plate","Кьюда берёт печенье с тарелки и откусывает."],
-    ["stretch_yawn","Зевает и потягивается",16,"stretch","sleep","glow","pillow","blanket","Кьюда потягивается рядом с подушкой и пледом."],
+    ["stretch_yawn","Зевает и потягивается",16,"stretch","sleep","glow","blanket","pillow","Кьюда потягивается рядом с подушкой и пледом."],
     ["polish_vinyl","Чистит пластинку",42,"look","sway","wipe","cleaningbrush","vinyl","Кьюда очищает винил щёткой."],
     ["sort_records","Разбирает пластинки",42,"sit","look","stack","vinyl","recordcrate","Кьюда сортирует пластинки по коробкам."],
     ["check_speakers","Проверяет колонки",76,"look","excited","press","speaker","soundmeter","Кьюда нажимает кнопку и проверяет уровень звука."],
@@ -44,7 +44,7 @@
     ["meditate","Медитирует",16,"sit","sway","glow","incense","cushion","Кьюда сидит на подушке рядом с дымящейся палочкой."],
     ["daydream","Мечтает",51,"look","sway","glow","cloudlamp","notebook","Кьюда смотрит на маленькую лампу-облако и мечтает."],
     ["celebrate","Празднует маленькую победу",48,"excited","dance","toss","confetti","trophy","Кьюда подбрасывает конфетти рядом с кубком."],
-    ["hide_surprise","Готовит сюрприз",16,"peek","excited","stack","giftbox","ribbon","Кьюда завязывает ленточку на подарочной коробке."],
+    ["hide_surprise","Готовит сюрприз",16,"peek","excited","stack","ribbon","giftbox","Кьюда завязывает ленточку на подарочной коробке."],
     ["count_coins","Считает монетки",76,"sit","look","stack","coins","coinjar","Кьюда складывает монетки в банку."]
   ].map((a,i)=>({id:a[0],title:a[1],spot:a[2],first:a[3],second:a[4],action:a[5],tool:a[6],target:a[7],caption:a[8],motion:i%8}));
 
@@ -145,7 +145,7 @@
       ? '<path class="spark" d="M103 20l8-6m-2 17l11 2m-19-1l-4 9" stroke="#f2d89d" stroke-width="3"/>'
       : '<path class="spark" d="M109 20l3-7m0 12l8 2" stroke="#e7c77d" stroke-width="3" fill="none"/>';
     // The real room sprite stays visible; this overlay contains only props and a reaching arm.
-    const arm = '<g class="activity-reach"><path d="M48 132Q83 119 112 112T165 105" fill="none" stroke="#211918" stroke-width="15" stroke-linecap="round"/><path d="M48 129Q83 116 112 109T165 102" fill="none" stroke="#b99575" stroke-width="9" stroke-linecap="round"/><ellipse class="activity-hand" cx="171" cy="103" rx="9" ry="7"/></g>';
+    const arm = '<g class="activity-reach"><path d="M105 132Q126 119 145 112T171 105" fill="none" stroke="#211918" stroke-width="13" stroke-linecap="round"/><path d="M105 129Q126 116 145 109T171 102" fill="none" stroke="#b99575" stroke-width="7" stroke-linecap="round"/><ellipse class="activity-hand" cx="177" cy="103" rx="8" ry="6"/></g>';
     return '<svg class="kuda-activity-art" viewBox="0 0 320 170" role="img" aria-label="' + item.title + '">'+
       '<ellipse class="prop-shadow" cx="222" cy="158" rx="92" ry="7"/>'+
       '<g class="target-position" transform="translate(244 91) scale(.56)"><g class="target-motion">'+target+'</g></g>'+
