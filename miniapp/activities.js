@@ -144,10 +144,13 @@
       : item.id === "paper_plane"
       ? '<path class="spark" d="M103 20l8-6m-2 17l11 2m-19-1l-4 9" stroke="#f2d89d" stroke-width="3"/>'
       : '<path class="spark" d="M109 20l3-7m0 12l8 2" stroke="#e7c77d" stroke-width="3" fill="none"/>';
+    const arm = item.spot > 50
+      ? '<g class="kuda-arm"><path d="M224 103Q207 87 194 79Q185 73 176 66" fill="none" stroke="#211918" stroke-width="15" stroke-linecap="round"/><path d="M224 101Q207 85 194 77Q185 71 176 64" fill="none" stroke="#b99575" stroke-width="9" stroke-linecap="round"/><ellipse cx="174" cy="62" rx="8" ry="6" fill="#caa17e" stroke="#211918" stroke-width="2"/></g>'
+      : '<g class="kuda-arm"><path d="M-5 103Q12 87 25 79Q34 73 43 66" fill="none" stroke="#211918" stroke-width="15" stroke-linecap="round"/><path d="M-5 101Q12 85 25 77Q34 71 43 64" fill="none" stroke="#b99575" stroke-width="9" stroke-linecap="round"/><ellipse cx="45" cy="62" rx="8" ry="6" fill="#caa17e" stroke="#211918" stroke-width="2"/></g>';
     return '<svg class="kuda-activity-art" viewBox="0 0 220 132" role="img" aria-label="'+item.title+'">'+
       '<ellipse class="prop-shadow" cx="110" cy="119" rx="92" ry="8"/>'+
       '<g class="target" transform="translate(14 26) scale(.88)">'+target+'</g>'+
-      '<g class="tool" transform="translate(120 25) scale(.88)">'+tool+'</g>'+extra+'</svg>';
+      '<g class="tool" transform="translate(120 25) scale(.88)">'+tool+'</g>'+extra+arm+'</svg>';
   }
   const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
   let active = null, lastId = "";
