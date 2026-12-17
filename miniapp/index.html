@@ -260,31 +260,33 @@
   }
   .kuda-activity-art .prop-shadow { fill:#090606; opacity:.38; filter:blur(3px); }
   .kuda-activity-art .prop-stroke { stroke:#281b17; stroke-width:3; stroke-linejoin:round; stroke-linecap:round; }
-  .kuda-activity-art .tool { transform-box:fill-box; transform-origin:50% 80%; }
+  .kuda-activity-art .tool-position { pointer-events:none; }
+  .kuda-activity-art .tool-motion { transform-box:fill-box; transform-origin:50% 80%; }
   .kuda-activity-art .kuda-arm { animation:kuda-reach 1.05s ease-in-out infinite; transform-box:fill-box; transform-origin:center; }
   @keyframes kuda-reach { 0%,100%{transform:translate(0,0) rotate(-2deg)} 50%{transform:translate(-2px,-4px) rotate(3deg)} }
-  .kuda-activity-art .target { transform-box:fill-box; transform-origin:50% 90%; }
-  .kuda-activity-scene.act-water .tool { animation:prop-pour 1.25s ease-in-out infinite; }
-  .kuda-activity-scene.act-spray .tool { animation:prop-spray .8s ease-in-out infinite; }
-  .kuda-activity-scene.act-read .target { animation:page-flip 1.7s ease-in-out infinite; }
-  .kuda-activity-scene.act-stir .tool { animation:prop-stir .65s linear infinite; }
-  .kuda-activity-scene.act-wipe .tool { animation:prop-wipe .8s ease-in-out infinite; }
-  .kuda-activity-scene.act-press .tool { animation:prop-press .65s ease-in-out infinite; }
-  .kuda-activity-scene.act-write .tool { animation:prop-write .7s ease-in-out infinite; }
-  .kuda-activity-scene.act-strum .tool { animation:prop-strum .5s ease-in-out infinite; }
-  .kuda-activity-scene.act-fold .tool { animation:prop-fold 1.1s ease-in-out infinite; }
-  .kuda-activity-scene.act-spin .target { animation:prop-spin 1.4s linear infinite; }
-  .kuda-activity-scene.act-stack .tool { animation:prop-stack .9s ease-in-out infinite; }
-  .kuda-activity-scene.act-toss .tool { animation:prop-toss 1.2s ease-in-out infinite; }
-  .kuda-activity-scene.act-bounce .tool { animation:prop-bounce .6s ease-in-out infinite; }
-  .kuda-activity-scene.act-flash .tool { animation:prop-flash 1.5s ease-in-out infinite; }
-  .kuda-activity-scene.act-tune .tool { animation:prop-tune .8s ease-in-out infinite; }
-  .kuda-activity-scene.act-sweep .tool { animation:prop-sweep .9s ease-in-out infinite; }
-  .kuda-activity-scene.act-glow .target { animation:prop-glow 1.5s ease-in-out infinite; }
-  .kuda-activity-scene.act-sprinkle .tool { animation:prop-spray .65s ease-in-out infinite; }
-  .kuda-activity-scene.act-punch .tool { animation:prop-press .42s ease-in-out infinite; }
-  .kuda-activity-scene.act-place .tool { animation:prop-stack .8s ease-in-out infinite; }
-  .kuda-activity-scene.act-glow .tool { animation:prop-glow 1.4s ease-in-out infinite; }
+  .kuda-activity-art .target-position { pointer-events:none; }
+  .kuda-activity-art .target-motion { transform-box:fill-box; transform-origin:50% 90%; }
+  .kuda-activity-scene.act-water .tool-motion { animation:prop-pour 1.25s ease-in-out infinite; }
+  .kuda-activity-scene.act-spray .tool-motion { animation:prop-spray .8s ease-in-out infinite; }
+  .kuda-activity-scene.act-read .target-motion { animation:page-flip 1.7s ease-in-out infinite; }
+  .kuda-activity-scene.act-stir .tool-motion { animation:prop-stir .65s linear infinite; }
+  .kuda-activity-scene.act-wipe .tool-motion { animation:prop-wipe .8s ease-in-out infinite; }
+  .kuda-activity-scene.act-press .tool-motion { animation:prop-press .65s ease-in-out infinite; }
+  .kuda-activity-scene.act-write .tool-motion { animation:prop-write .7s ease-in-out infinite; }
+  .kuda-activity-scene.act-strum .tool-motion { animation:prop-strum .5s ease-in-out infinite; }
+  .kuda-activity-scene.act-fold .tool-motion { animation:prop-fold 1.1s ease-in-out infinite; }
+  .kuda-activity-scene.act-spin .target-motion { animation:prop-spin 1.4s linear infinite; }
+  .kuda-activity-scene.act-stack .tool-motion { animation:prop-stack .9s ease-in-out infinite; }
+  .kuda-activity-scene.act-toss .tool-motion { animation:prop-toss 1.2s ease-in-out infinite; }
+  .kuda-activity-scene.act-bounce .tool-motion { animation:prop-bounce .6s ease-in-out infinite; }
+  .kuda-activity-scene.act-flash .tool-motion { animation:prop-flash 1.5s ease-in-out infinite; }
+  .kuda-activity-scene.act-tune .tool-motion { animation:prop-tune .8s ease-in-out infinite; }
+  .kuda-activity-scene.act-sweep .tool-motion { animation:prop-sweep .9s ease-in-out infinite; }
+  .kuda-activity-scene.act-glow .target-motion { animation:prop-glow 1.5s ease-in-out infinite; }
+  .kuda-activity-scene.act-sprinkle .tool-motion { animation:prop-spray .65s ease-in-out infinite; }
+  .kuda-activity-scene.act-punch .tool-motion { animation:prop-press .42s ease-in-out infinite; }
+  .kuda-activity-scene.act-place .tool-motion { animation:prop-stack .8s ease-in-out infinite; }
+  .kuda-activity-scene.act-glow .tool-motion { animation:prop-glow 1.4s ease-in-out infinite; }
 
   .kuda-activity-art .water-drops { animation:water-drops .8s linear infinite; }
   .kuda-activity-art .steam { animation:steam-rise 1.8s ease-out infinite; }
