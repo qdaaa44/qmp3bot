@@ -149,7 +149,6 @@
     return '<svg class="kuda-activity-art" viewBox="0 0 320 170" role="img" aria-label="' + item.title + '">'+
       '<ellipse class="prop-shadow" cx="222" cy="158" rx="92" ry="7"/>'+
       '<g class="target-position" transform="translate(244 91) scale(.56)"><g class="target-motion">'+target+'</g></g>'+
-      arm+
       '<g class="tool-position" transform="translate(150 65) scale(.56)"><g class="tool-motion">'+tool+'</g></g>'+extra+'</svg>';
   }
   const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
