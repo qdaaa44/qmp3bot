@@ -172,7 +172,7 @@
     active = id; lastId = id;
     activePromise = (async () => {
       const scene = ensureScene(ctx.stage);
-      scene.className = "kuda-activity-scene act-" + item.action;
+      scene.className = "kuda-activity-scene act-" + item.action + " act-id-" + item.id;
       const fromRight = item.spot > 60;
       scene.classList.toggle("from-right", fromRight);
       scene.style.left = Math.max(0, Math.min(48, item.spot - 26)) + "%";
