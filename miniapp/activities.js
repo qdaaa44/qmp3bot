@@ -144,13 +144,13 @@
       : item.id === "paper_plane"
       ? '<path class="spark" d="M103 20l8-6m-2 17l11 2m-19-1l-4 9" stroke="#f2d89d" stroke-width="3"/>'
       : '<path class="spark" d="M109 20l3-7m0 12l8 2" stroke="#e7c77d" stroke-width="3" fill="none"/>';
-    const arm = '<g class="activity-kuda-arm"><path d="M151 83Q169 78 183 66" fill="none" stroke="#211918" stroke-width="13" stroke-linecap="round"/><path d="M151 81Q169 76 183 64" fill="none" stroke="#b99575" stroke-width="8" stroke-linecap="round"/><ellipse class="activity-kuda-hand" cx="185" cy="63" rx="7" ry="5"/></g>';
+    const arm = '<g class="activity-kuda-arm"><path d="M126 82Q139 76 151 68" fill="none" stroke="#211918" stroke-width="13" stroke-linecap="round"/><path d="M126 80Q139 74 151 66" fill="none" stroke="#b99575" stroke-width="8" stroke-linecap="round"/><ellipse class="activity-kuda-hand" cx="153" cy="65" rx="7" ry="5"/></g>';
     return '<svg class="kuda-activity-art" viewBox="0 0 260 150" role="img" aria-label="'+item.title+'">'+
       '<ellipse class="prop-shadow" cx="130" cy="139" rx="116" ry="8"/>'+
-      '<g class="target" transform="translate(3 47) scale(.72)">'+target+'</g>'+
-      '<image id="activityKudaSprite" class="activity-kuda" href="pet/idle.png" x="83" y="5" width="78" height="133" preserveAspectRatio="xMidYMax meet"/>'+
+      '<g class="target" transform="translate(183 57) scale(.58)">'+target+'</g>'+
+      '<image id="activityKudaSprite" class="activity-kuda pose-idle" href="pet/idle.png" x="55" y="5" width="100" height="135" preserveAspectRatio="xMidYMax meet"/>'+
       arm+
-      '<g class="tool" transform="translate(174 36) scale(.72)">'+tool+'</g>'+extra+'</svg>';
+      '<g class="tool" transform="translate(140 48) scale(.55)">'+tool+'</g>'+extra+'</svg>';
   }
   const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
   let active = null, lastId = "";
@@ -171,26 +171,32 @@
     active = id; lastId = id;
     const scene = ensureScene(ctx.stage);
     scene.className = "kuda-activity-scene act-" + item.action;
-    scene.style.left = Math.max(1,Math.min(43,item.spot-28)) + "%";
+    const fromRight = item.spot > 60;
+    scene.classList.toggle("from-right",fromRight);
+    scene.style.left = Math.max(0,Math.min(38,item.spot-(fromRight?37:25))) + "%";
     scene.innerHTML = art(item) + '<div class="kuda-activity-caption">'+item.title+'</div>';
     ctx.stage.classList.add("activity-running");
     const activitySprite = scene.querySelector("#activityKudaSprite");
-    const syncSprite = () => {
-      if (activitySprite && ctx.sprite) activitySprite.setAttribute("href",ctx.sprite.getAttribute("src") || "pet/idle.png");
+    const setPose = (pose) => {
+      ctx.show(pose,pose);
+      if (activitySprite) {
+        activitySprite.setAttribute("href",ctx.sprite?.getAttribute("src") || "pet/idle.png");
+        activitySprite.setAttribute("class","activity-kuda pose-"+pose);
+      }
     };
     ctx.say(item.caption);
     try {
-      ctx.show("walk","walk");
+      setPose("walk");
       const travel = ctx.go(item.spot);
       await wait(travel + 180);
       scene.classList.add("visible");
-      ctx.show(item.first,item.first); syncSprite();
+      setPose(item.first);
       await wait(2200);
-      ctx.show(item.second,item.second); syncSprite();
+      setPose(item.second);
       await wait(2800);
       scene.classList.remove("visible");
       await wait(420);
-      ctx.show("idle","idle");
+      setPose("idle");
       return true;
     } finally {
       scene.classList.remove("visible");
