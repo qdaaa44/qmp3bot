@@ -633,7 +633,7 @@ function activityFromCommand(command) {
     [/празднуй|ура/, "celebrate"], [/сюрприз/, "hide_surprise"], [/монетки|сокровища/, "count_coins"]
   ];
   for (const [pattern,id] of aliases) if (pattern.test(command)) return id;
-  return window.KudaActivities.activities.find(a => command.includes(a.title.toLocaleLowerCase("ru-RU")) || command.includes(a.id.replace(/_/g," ")))?.id || null;
+  return window.KudaActivities.activities.find(a => command.includes(a.title.toLocaleLowerCase("ru-RU").replace(/ё/g,"е")) || command.includes(a.id.replace(/_/g," ")))?.id || null;
 }
 
 async function live() {
