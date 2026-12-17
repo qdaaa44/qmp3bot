@@ -317,6 +317,20 @@
   .kuda-activity-scene.act-glow .tool-motion { animation:none; }
   .kuda-activity-scene.act-id-meditate .tool-motion { animation:smoke-drift 2.2s ease-out infinite; }
   .kuda-activity-scene.act-id-watch_rain .target-motion { animation:rain-drift 1.4s ease-in-out infinite; }
+  /* Corrections: animate the object Kuda is actually manipulating, not its furniture/target. */
+  .kuda-activity-scene.act-read .tool-motion { animation:page-flip 1.7s ease-in-out infinite; }
+  .kuda-activity-scene.act-spin .tool-motion { animation:prop-spin 2.4s linear infinite; }
+  .kuda-activity-scene.act-spin .target-motion { animation:none; }
+  .kuda-activity-scene.act-stir .tool-motion { animation:prop-pour 1.1s ease-in-out infinite; }
+  .kuda-activity-scene.act-stir .target-motion { animation:prop-glow 1.8s ease-in-out infinite; }
+  .kuda-activity-scene.act-id-feed_fish .target-motion { animation:fishbowl-sway 2s ease-in-out infinite; }
+  .kuda-activity-scene.act-id-dance_mirror .tool-motion { animation:speaker-pulse .48s ease-in-out infinite; }
+  .kuda-activity-scene.act-id-window_greeting .tool-motion { animation:curtain-sway 1.8s ease-in-out infinite; }
+  .kuda-activity-scene.act-id-juggle .tool-motion { animation:prop-toss 1s ease-in-out infinite; }
+  .kuda-activity-scene.act-id-juggle .target-motion { animation:prop-bounce .8s ease-in-out .2s infinite; }
+  @keyframes fishbowl-sway { 0%,100%{transform:rotate(0)} 50%{transform:rotate(2deg)} }
+  @keyframes speaker-pulse { 0%,100%{transform:scale(1)} 50%{transform:scale(1.035,.97)} }
+  @keyframes curtain-sway { 0%,100%{transform:skewY(0)} 50%{transform:skewY(-3deg)} }
 
   .kuda-activity-art .water-drops { animation:water-drops .8s linear infinite; }
   .kuda-activity-art .steam { animation:steam-rise 1.8s ease-out infinite; }
