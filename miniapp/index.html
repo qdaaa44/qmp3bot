@@ -227,7 +227,7 @@
 
   /* Реальные предметные сценки: располагаются у Кьюды на полу/столе, не над головой. */
   .kuda-activity-scene {
-    position:absolute; z-index:4; bottom:.1rem; width:62%; height:54%;
+    position:absolute; z-index:4; bottom:.1rem; width:78%; height:56%;
     opacity:0; pointer-events:none; transform:translateY(8px) scale(.94);
     transform-origin:bottom center; transition:opacity .32s ease, transform .38s cubic-bezier(.2,.8,.25,1);
     display:flex; flex-direction:column; justify-content:flex-end; align-items:center;
@@ -309,7 +309,7 @@
   @keyframes water-drops { 0%{opacity:0;transform:translateY(-2px)} 25%{opacity:1} 100%{opacity:0;transform:translateY(15px)} }
   @keyframes steam-rise { 0%{opacity:0;transform:translateY(7px)} 30%{opacity:.8} 100%{opacity:0;transform:translateY(-12px)} }
   @keyframes sparkle { 0%,100%{opacity:.2;transform:scale(.6)} 50%{opacity:1;transform:scale(1.2)} }
-  @media(max-width:380px){.kuda-activity-scene{width:64%;height:50%}.kuda-activity-caption{font-size:.52rem}}
+  @media(max-width:380px){.kuda-activity-scene{width:82%;height:54%}.kuda-activity-caption{font-size:.52rem}}
   @media(prefers-reduced-motion:reduce){.kuda-activity-art *,.kuda-activity-scene{animation:none!important;transition-duration:.001ms!important}}
 
 
@@ -608,7 +608,7 @@ const ACTION_ACTIVITY = {
   jump:"paper_plane", dance:"dance_mirror", eat:"make_sandwich", sit:"read_book",
   stretch:"yoga", laugh:"celebrate", surprised:"hide_surprise"
 };
-function activityFromCommand(command) {
+function activityFromCommand(command) {\n  command = command.toLocaleLowerCase("ru-RU").replace(/ё/g, "е");
   if (!window.KudaActivities) return null;
   const aliases = [
     [/полей|поливай|цветы/, "water_plants"], [/почитай|читай книгу|книгу/, "read_book"],
