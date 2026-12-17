@@ -70,6 +70,7 @@
   .pet.sleep img { animation: sleep-breath 3.8s ease-in-out infinite; }
   .pet.jump img { animation: jump-body .58s cubic-bezier(.2,.8,.25,1); }
   .pet.eat img { animation: eat-body .62s ease-in-out infinite; }
+  .pet.sit img { animation: look-body 2.4s ease-in-out infinite; }
   .pet.stretch img { animation: stretch-body 1.35s ease-in-out both; }
   .pet.dance img { animation: dance-body .72s ease-in-out infinite; }
   .pet.peek img { animation: peek-body 1.8s cubic-bezier(.2,.7,.25,1) both; }
@@ -223,6 +224,55 @@
   }
   @keyframes vinyl-spin { to { transform:rotate(360deg); } }
   @media (max-width:380px) { .vinyl-player { width:clamp(96px,36%,145px); } }
+
+  /* 45 занятий Кьюды: отдельная сцена поверх комнаты, не меняет фон и спрайты. */
+  .kuda-activity-scene {
+    position:absolute; z-index:6; left:50%; top:13%; width:8.5rem; height:6.5rem;
+    transform:translate(-50%,-8px) scale(.86); opacity:0; pointer-events:none;
+    transition:opacity .28s ease, transform .38s cubic-bezier(.2,.8,.25,1);
+    display:flex; flex-direction:column; align-items:center; justify-content:flex-start;
+  }
+  .kuda-activity-scene.visible { opacity:1; transform:translate(-50%,0) scale(1); }
+  .kuda-activity-bubble {
+    position:relative; min-width:5.2rem; min-height:4rem; padding:.35rem .7rem;
+    border:1px solid rgba(255,224,190,.48); border-radius:1.25rem;
+    background:rgba(31,22,20,.88); box-shadow:0 7px 22px #0007,inset 0 0 0 1px #fff1;
+    display:flex; align-items:center; justify-content:center; gap:.3rem;
+    transform-origin:50% 100%; backdrop-filter:blur(5px);
+  }
+  .kuda-activity-bubble::after {
+    content:""; position:absolute; left:50%; bottom:-.42rem; width:.75rem; height:.75rem;
+    background:#261b19; border-right:1px solid rgba(255,224,190,.4);
+    border-bottom:1px solid rgba(255,224,190,.4); transform:translateX(-50%) rotate(45deg);
+  }
+  .kuda-activity-icon { font-size:2.05rem; line-height:1; filter:drop-shadow(0 2px 2px #0006); }
+  .kuda-activity-extra { font-size:1.1rem; line-height:1; }
+  .kuda-activity-caption {
+    margin-top:.55rem; max-width:9rem; padding:.18rem .55rem; border-radius:99px;
+    background:rgba(18,12,12,.72); color:#f3dec8; font-size:.62rem; text-align:center;
+    letter-spacing:.025em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+  }
+  .kuda-activity-bubble.pulse { animation:kuda-prop-pulse .48s ease-in-out 2; }
+  @keyframes kuda-prop-pulse { 50% { transform:scale(1.13) rotate(3deg); } }
+  .kuda-activity-scene.motion-0 .kuda-activity-bubble { animation:kuda-float 1.8s ease-in-out infinite; }
+  .kuda-activity-scene.motion-1 .kuda-activity-bubble { animation:kuda-tilt 1.25s ease-in-out infinite; }
+  .kuda-activity-scene.motion-2 .kuda-activity-bubble { animation:kuda-bounce 1.05s ease-in-out infinite; }
+  .kuda-activity-scene.motion-3 .kuda-activity-bubble { animation:kuda-orbit 2.2s ease-in-out infinite; }
+  .kuda-activity-scene.motion-4 .kuda-activity-bubble { animation:kuda-pop 1.4s ease-in-out infinite; }
+  .kuda-activity-scene.motion-5 .kuda-activity-bubble { animation:kuda-sway 1.55s ease-in-out infinite; }
+  .kuda-activity-scene.motion-6 .kuda-activity-bubble { animation:kuda-pulse 1.3s ease-in-out infinite; }
+  .kuda-activity-scene.motion-7 .kuda-activity-bubble { animation:kuda-drift 2s ease-in-out infinite; }
+  @keyframes kuda-float { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-7px)} }
+  @keyframes kuda-tilt { 0%,100%{transform:rotate(-5deg)} 50%{transform:rotate(5deg) translateY(-3px)} }
+  @keyframes kuda-bounce { 0%,100%{transform:translateY(0) scale(1)} 45%{transform:translateY(-9px) scale(1.05)} }
+  @keyframes kuda-orbit { 0%,100%{transform:rotate(-7deg) translateX(-3px)} 50%{transform:rotate(7deg) translateX(3px)} }
+  @keyframes kuda-pop { 0%,100%{transform:scale(.94)} 50%{transform:scale(1.09)} }
+  @keyframes kuda-sway { 0%,100%{transform:translateX(-4px) rotate(-3deg)} 50%{transform:translateX(4px) rotate(3deg)} }
+  @keyframes kuda-pulse { 0%,100%{filter:brightness(1)} 50%{filter:brightness(1.3);transform:scale(1.06)} }
+  @keyframes kuda-drift { 0%,100%{transform:translateY(2px) rotate(2deg)} 50%{transform:translateY(-5px) rotate(-4deg)} }
+  @media (max-width:380px) { .kuda-activity-scene { top:11%; transform:translate(-50%,-8px) scale(.78); } .kuda-activity-scene.visible { transform:translate(-50%,0) scale(.9); } }
+  @media (prefers-reduced-motion:reduce) { .kuda-activity-scene,.kuda-activity-bubble { animation:none !important; transition-duration:.001ms !important; } }
+
 </style>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600&family=Syne:wght@700&display=swap">
 </head>
@@ -251,6 +301,7 @@
     <button class="send" type="submit" aria-label="Отправить">→</button>
   </form>
 </main>
+<script src="activities.js"></script>
 <script>
 const MENU = [
   ["Скачать музыку", "YouTube → MP3", "Пришли ссылку на YouTube в чат Q.mp3 — подготовлю MP3. Сам я ссылку отсюда не качаю."],
@@ -501,6 +552,48 @@ async function listenToVinyl() {
   show("idle", "idle");
 }
 
+async function playKudaActivity(id) {
+  if (!window.KudaActivities) return false;
+  return window.KudaActivities.run(id, {
+    stage: roomStage,
+    show,
+    go,
+    say: (message) => { line.textContent = message; }
+  });
+}
+const ACTION_ACTIVITY = {
+  sing:"sing_along", smoke:"daydream", wake:"stretch_yawn",
+  happy:"celebrate", angry:"shadow_boxing", sad:"daydream", walk:"window_greeting",
+  jump:"paper_plane", dance:"dance_mirror", eat:"make_sandwich", sit:"read_book",
+  stretch:"yoga", laugh:"celebrate", surprised:"hide_surprise"
+};
+function activityFromCommand(command) {
+  if (!window.KudaActivities) return null;
+  const aliases = [
+    [/полей|поливай|цветы/, "water_plants"], [/почитай|читай книгу|книгу/, "read_book"],
+    [/свари кофе|сделай кофе|кофе/, "make_coffee"], [/сфотографируй|сделай фото|фото комнаты/, "take_photo"],
+    [/убери полку|протри полку/, "clean_shelf"], [/поиграй|приставк|видеоигр/, "play_game"],
+    [/запиши идею|записывай/, "write_notes"], [/собери бит|сделай бит/, "make_beat"],
+    [/гитар/, "tune_guitar"], [/кактус/, "water_cactus"], [/рыбок|рыб/, "feed_fish"],
+    [/разбери вещи|сложи вещи/, "fold_laundry"], [/потанцуй|танцуй/, "dance_mirror"],
+    [/потренируйся|бокс/, "shadow_boxing"], [/йог|медитац/, "yoga"],
+    [/жонглир/, "juggle"], [/кубик|башню/, "build_tower"], [/пазл/, "solve_puzzle"],
+    [/каракули|порисуй/, "draw_doodle"], [/комикс/, "read_comic"],
+    [/радио/, "listen_radio"], [/диджей|dj-сет/, "practice_dj"], [/подпевай|спой/, "sing_along"],
+    [/звезд|созвезд/, "look_stars"], [/дожд/, "watch_rain"], [/самолетик|самолётик/, "paper_plane"],
+    [/оригами|бумажную фигур/, "origami"], [/бутерброд|перекус/, "make_sandwich"],
+    [/попей|воды/, "drink_water"], [/печень/, "eat_cookie"], [/зевай|потянись/, "stretch_yawn"],
+    [/почисти пластинк/, "polish_vinyl"], [/разложи пластинк/, "sort_records"],
+    [/проверь колонки|звук проверь/, "check_speakers"], [/плейлист/, "make_playlist"],
+    [/почини игрушк/, "fix_toy"], [/подушки|заправь кровать/, "arrange_pillows"],
+    [/протри проигрыватель/, "dust_turntable"], [/помаши|прохожим/, "window_greeting"],
+    [/маршируй|парад/, "little_parade"], [/помечтай|мечтай/, "daydream"],
+    [/празднуй|ура/, "celebrate"], [/сюрприз/, "hide_surprise"], [/монетки|сокровища/, "count_coins"]
+  ];
+  for (const [pattern,id] of aliases) if (pattern.test(command)) return id;
+  return window.KudaActivities.activities.find(a => command.includes(a.title.toLocaleLowerCase("ru-RU")) || command.includes(a.id.replace(/_/g," ")))?.id || null;
+}
+
 async function live() {
   await wait(800);
   while (true) {
@@ -520,15 +613,9 @@ async function live() {
     if (roll < 0.30) {
       await sleepInBed(5500); await wait(1600); continue;
     }
-    if (roll < 0.60) {
-      show("walk", "walk"); const travel = go(Math.random() < 0.5 ? ROOM_SPOTS.rug : ROOM_SPOTS.desk); say(pick(SELF.walk)); await wait(travel + 120);
-      show("happy", "eat"); say(pick(SELF.eat)); await wait(4000);
-      show("idle", "idle"); await wait(2600); continue;
-    }
-    if (roll < 0.82) {
-      show("walk", "walk"); const travel = go(ROOM_SPOTS.rug + (Math.random() * 24 - 12)); say(pick(SELF.walk)); await wait(travel + 120);
-      if (Math.random() < 0.55) { show("jump", "jump"); await wait(600); }
-      show("idle", "idle"); say(pick(SELF.sit)); await wait(4600); continue;
+    if (roll < 0.82 && window.KudaActivities) {
+      await playKudaActivity(window.KudaActivities.random());
+      await wait(1200); continue;
     }
     if (roll < 0.91) {
       show("walk", "walk"); const travel = go(ROOM_SPOTS.window); say("Кьюда подошёл к окну и разглядывает, что там снаружи."); await wait(travel + 120);
@@ -549,6 +636,19 @@ async function live() {
 async function talk(text) {
   if (!text || busy) return;
   const command = text.trim().toLocaleLowerCase("ru-RU").replace(/[.!?,;:]+$/g, "");
+  if (/^(поспи|спи|ложись|иди спать|вздремни)$/.test(command)) {
+    busy = true; hold = Date.now() + 15000; interactionHold = hold;
+    try { await sleepInBed(7000); }
+    finally { busy = false; hold = Date.now() + 4500; interactionHold = Date.now() + 1800; }
+    return;
+  }
+  const requestedActivity = activityFromCommand(command);
+  if (requestedActivity) {
+    busy = true; hold = Date.now() + 14000; interactionHold = hold;
+    try { await playKudaActivity(requestedActivity); }
+    finally { busy = false; hold = Date.now() + 4500; interactionHold = Date.now() + 1800; }
+    return;
+  }
   if (["винил", "включи винил", "поставь пластинку", "послушай пластинку", "давай винил", "включи пластинку", "слушай музыку", "послушаем музыку", "включи музыку", "давай послушаем музыку", "давай музыку", "музыку послушать"].includes(command) || /^(слушай|послушай|включи|давай) музыку$/.test(command)) {
     busy = true; hold = Date.now() + 24000; interactionHold = hold;
     line.textContent = "Кьюда услышал команду и выбирает пластинку…";
@@ -573,6 +673,8 @@ async function talk(text) {
     const data = await response.json();
     const reply = data.ok ? data.text : (data.error || "Не ответил.");
     line.textContent = reply;
+    if (data.action === "sleep") await sleepInBed(7000);
+    else if (data.action && ACTION_ACTIVITY[data.action]) await playKudaActivity(ACTION_ACTIVITY[data.action]);
     history = history.concat([{ role: "user", text }, { role: "model", text: reply }]).slice(-8);
     bondUp(1); persist();
   } catch (error) {
