@@ -144,16 +144,16 @@
       : item.id === "paper_plane"
       ? '<path class="spark" d="M103 20l8-6m-2 17l11 2m-19-1l-4 9" stroke="#f2d89d" stroke-width="3"/>'
       : '<path class="spark" d="M109 20l3-7m0 12l8 2" stroke="#e7c77d" stroke-width="3" fill="none"/>';
-    const arm = '<g class="activity-kuda-arm"><path d="M126 82Q139 76 151 68" fill="none" stroke="#211918" stroke-width="13" stroke-linecap="round"/><path d="M126 80Q139 74 151 66" fill="none" stroke="#b99575" stroke-width="8" stroke-linecap="round"/><ellipse class="activity-kuda-hand" cx="153" cy="65" rx="7" ry="5"/></g>';
-    return '<svg class="kuda-activity-art" viewBox="0 0 260 150" role="img" aria-label="'+item.title+'">'+
-      '<ellipse class="prop-shadow" cx="130" cy="139" rx="116" ry="8"/>'+
-      '<g class="target" transform="translate(183 57) scale(.58)">'+target+'</g>'+
-      '<image id="activityKudaSprite" class="activity-kuda pose-idle" href="pet/idle.png" x="55" y="5" width="100" height="135" preserveAspectRatio="xMidYMax meet"/>'+
+    const arm = '<g class="activity-kuda-arm"><path d="M104 88Q126 84 151 73" fill="none" stroke="#211918" stroke-width="14" stroke-linecap="round"/><path d="M104 86Q126 82 151 71" fill="none" stroke="#b99575" stroke-width="8" stroke-linecap="round"/><ellipse class="activity-kuda-hand" cx="154" cy="70" rx="7" ry="5"/></g>';
+    return '<svg class="kuda-activity-art" viewBox="0 0 320 170" role="img" aria-label="'+item.title+'">'+
+      '<ellipse class="prop-shadow" cx="160" cy="158" rx="148" ry="8"/>'+
+      '<g class="target" transform="translate(235 66) scale(.68)">'+target+'</g>'+
+      '<image id="activityKudaSprite" class="activity-kuda pose-idle" href="pet/idle.png" x="15" y="3" width="112" height="150" preserveAspectRatio="xMidYMax meet"/>'+
       arm+
-      '<g class="tool" transform="translate(140 48) scale(.55)">'+tool+'</g>'+extra+'</svg>';
+      '<g class="tool" transform="translate(160 53) scale(.68)">'+tool+'</g>'+extra+'</svg>';
   }
   const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
-  let active = null, lastId = "";
+  let active = null, activePromise = null, lastId = "";
   function ensureScene(stage) {
     let scene = stage.querySelector("#kudaActivityScene");
     if (scene) return scene;
@@ -161,53 +161,63 @@
     scene.id = "kudaActivityScene";
     scene.className = "kuda-activity-scene";
     scene.setAttribute("aria-hidden", "true");
-    scene.innerHTML = '<div class="kuda-activity-caption"></div>';
     stage.appendChild(scene);
     return scene;
   }
-  async function run(id, ctx) {
+  function run(id, ctx) {
     const item = activities.find(a => a.id === id);
-    if (!item || active) return false;
+    if (!item) return Promise.resolve(false);
+    // User commands wait for an autonomous scene instead of silently failing.
+    if (activePromise) return activePromise.catch(() => false).then(() => run(id, ctx));
     active = id; lastId = id;
-    const scene = ensureScene(ctx.stage);
-    scene.className = "kuda-activity-scene act-" + item.action;
-    const fromRight = item.spot > 60;
-    scene.classList.toggle("from-right",fromRight);
-    scene.style.left = Math.max(0,Math.min(38,item.spot-(fromRight?37:25))) + "%";
-    scene.innerHTML = art(item) + '<div class="kuda-activity-caption">'+item.title+'</div>';
-    ctx.stage.classList.add("activity-running");
-    const activitySprite = scene.querySelector("#activityKudaSprite");
-    const setPose = (pose) => {
-      ctx.show(pose,pose);
-      if (activitySprite) {
-        activitySprite.setAttribute("href",ctx.sprite?.getAttribute("src") || "pet/idle.png");
-        activitySprite.setAttribute("class","activity-kuda pose-"+pose);
+    activePromise = (async () => {
+      const scene = ensureScene(ctx.stage);
+      scene.className = "kuda-activity-scene act-" + item.action;
+      const fromRight = item.spot > 60;
+      scene.classList.toggle("from-right", fromRight);
+      scene.style.left = Math.max(0, Math.min(34, item.spot - (fromRight ? 42 : 27))) + "%";
+      scene.innerHTML = art(item) + '<div class="kuda-activity-caption">' + item.title + '</div>';
+      ctx.stage.classList.add("activity-running");
+      const activitySprite = scene.querySelector("#activityKudaSprite");
+      const setPose = (pose) => {
+        ctx.show(pose, pose);
+        if (activitySprite) {
+          const src = ctx.sprite && ctx.sprite.getAttribute("src");
+          activitySprite.setAttribute("href", src || "pet/idle.png");
+          activitySprite.setAttribute("class", "activity-kuda pose-" + pose);
+        }
+      };
+      try {
+        ctx.say(item.caption);
+        setPose("walk");
+        const travel = Number(ctx.go(item.spot)) || 0;
+        await wait(travel + 180);
+        scene.classList.add("visible");
+        setPose(item.first);
+        await wait(2600);
+        setPose(item.second);
+        await wait(3200);
+        scene.classList.remove("visible");
+        await wait(350);
+        setPose("idle");
+        return true;
+      } catch (error) {
+        console.error("Kuda activity failed:", item.id, error);
+        ctx.say("Кьюда отвлёкся. Попробуй ещё раз.");
+        return false;
+      } finally {
+        scene.classList.remove("visible");
+        ctx.stage.classList.remove("activity-running");
+        ctx.show("idle", "idle");
+        active = null;
+        activePromise = null;
       }
-    };
-    ctx.say(item.caption);
-    try {
-      setPose("walk");
-      const travel = ctx.go(item.spot);
-      await wait(travel + 180);
-      scene.classList.add("visible");
-      setPose(item.first);
-      await wait(2200);
-      setPose(item.second);
-      await wait(2800);
-      scene.classList.remove("visible");
-      await wait(420);
-      setPose("idle");
-      return true;
-    } finally {
-      scene.classList.remove("visible");
-      ctx.stage.classList.remove("activity-running");
-      ctx.show("idle","idle");
-      active = null;
-    }
+    })();
+    return activePromise;
   }
   function random() {
     const pool = activities.filter(a => a.id !== lastId);
     return pool[Math.floor(Math.random() * pool.length)].id;
   }
-  window.KudaActivities = { activities, run, random, get active(){return active;} };
+  window.KudaActivities = { activities, run, random, get active(){ return active; } };
 })();
