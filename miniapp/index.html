@@ -227,7 +227,7 @@
 
   /* Реальные предметные сценки: располагаются у Кьюды на полу/столе, не над головой. */
   .kuda-activity-scene {
-    position:absolute; z-index:3; bottom:.05rem; width:46%; height:54%;
+    position:absolute; z-index:3; bottom:.05rem; width:52%; height:54%;
     opacity:0; pointer-events:none; transform:translateY(7px);
     transform-origin:bottom center; transition:opacity .28s ease, transform .32s cubic-bezier(.2,.8,.25,1);
     display:flex; flex-direction:column; justify-content:flex-end; align-items:center;
@@ -303,7 +303,7 @@
   @keyframes water-drops { 0%{opacity:0;transform:translateY(-2px)} 25%{opacity:1} 100%{opacity:0;transform:translateY(15px)} }
   @keyframes steam-rise { 0%{opacity:0;transform:translateY(7px)} 30%{opacity:.8} 100%{opacity:0;transform:translateY(-12px)} }
   @keyframes sparkle { 0%,100%{opacity:.2;transform:scale(.6)} 50%{opacity:1;transform:scale(1.2)} }
-  @media(max-width:380px){.kuda-activity-scene{width:52%;height:48%}.kuda-activity-caption{font-size:.52rem}}
+  @media(max-width:380px){.kuda-activity-scene{width:62%;height:52%}.kuda-activity-caption{font-size:.52rem}}
   @media(prefers-reduced-motion:reduce){.kuda-activity-art *,.kuda-activity-scene{animation:none!important;transition-duration:.001ms!important}}
 
 
