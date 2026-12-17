@@ -129,6 +129,8 @@
     coins: `<g>${[0,1,2,3,4,5].map(n=>'<ellipse cx="'+(20+n*12)+'" cy="'+(50+(n%2)*13)+'" rx="9" ry="5" fill="#d9b45f" stroke="#795b2d" stroke-width="2"/>').join("")}<circle cx="49" cy="24" r="10" fill="#e6c46c" stroke="#795b2d" stroke-width="2"/><path d="M49 17v14m-4-10h8" stroke="#8e6931" stroke-width="2"/></g>`,
     coinjar: `<g><path d="M27 25h46v58H27z" rx="9" fill="#9eb5a5" fill-opacity=".65" stroke="#d4dfd0" stroke-width="4"/><path d="M23 24h54v8H23z" fill="#d1b27b" class="prop-stroke"/><path d="M39 21v-6h22v6" stroke="#d1b27b" stroke-width="4"/><circle cx="39" cy="57" r="7" fill="#d8b15d"/><circle cx="57" cy="69" r="7" fill="#d8b15d"/></g>`
   };
+  icons.pencil = icons.pen;
+  icons.notebook = icons.notepad;
 
   function art(item) {
     const tool = icons[item.tool] || icons.book;
