@@ -614,9 +614,9 @@ function activityFromCommand(command) {
   command = command.toLocaleLowerCase("ru-RU").replace(/ё/g, "е");
   if (!window.KudaActivities) return null;
   const aliases = [
-    [/полей|поливай|цветы/, "water_plants"], [/почитай|читай книгу|книгу/, "read_book"],
+    [/полей|поливай|цветы/, "water_plants"], [/почитай|читай|прочитай|книгу|книжку/, "read_book"],
     [/свари кофе|сделай кофе|кофе/, "make_coffee"], [/сфотографируй|сделай фото|фото комнаты/, "take_photo"],
-    [/убери полку|протри полку/, "clean_shelf"], [/поиграй|приставк|видеоигр/, "play_game"],
+    [/убери полку|протри полку|уберись|уберись в комнате|наведи порядок|сделай уборку|приберись|убери комнату/, "clean_shelf"], [/поиграй|приставк|видеоигр/, "play_game"],
     [/запиши идею|записывай/, "write_notes"], [/собери бит|сделай бит/, "make_beat"],
     [/гитар/, "tune_guitar"], [/кактус/, "water_cactus"], [/рыбок|рыб/, "feed_fish"],
     [/разбери вещи|сложи вещи/, "fold_laundry"], [/потанцуй|танцуй/, "dance_mirror"],
@@ -636,6 +636,11 @@ function activityFromCommand(command) {
   ];
   for (const [pattern,id] of aliases) if (pattern.test(command)) return id;
   return window.KudaActivities.activities.find(a => command.includes(a.title.toLocaleLowerCase("ru-RU").replace(/ё/g,"е")) || command.includes(a.id.replace(/_/g," ")))?.id || null;
+}
+function activitiesFromCommand(command) {
+  const parts = command.split(/\\s+(?:и|затем|потом|а потом)\\s+/).map(part => part.trim()).filter(Boolean);
+  const ids = parts.map(activityFromCommand).filter(Boolean);
+  return [...new Set(ids)];
 }
 
 async function live() {
@@ -686,11 +691,12 @@ async function talk(text) {
     finally { busy = false; hold = Date.now() + 4500; interactionHold = Date.now() + 1800; }
     return;
   }
-  const requestedActivity = activityFromCommand(command);
-  if (requestedActivity) {
-    busy = true; hold = Date.now() + 14000; interactionHold = hold;
-    try { await playKudaActivity(requestedActivity); }
-    finally { busy = false; hold = Date.now() + 4500; interactionHold = Date.now() + 1800; }
+  const requestedActivities = activitiesFromCommand(command);
+  if (requestedActivities.length) {
+    busy = true; hold = Date.now() + requestedActivities.length * 14000; interactionHold = hold;
+    try {
+      for (const activityId of requestedActivities) await playKudaActivity(activityId);
+    } finally { busy = false; hold = Date.now() + 4500; interactionHold = Date.now() + 1800; }
     return;
   }
   if (["винил", "включи винил", "поставь пластинку", "послушай пластинку", "давай винил", "включи пластинку", "слушай музыку", "послушаем музыку", "включи музыку", "давай послушаем музыку", "давай музыку", "музыку послушать"].includes(command) || /^(слушай|послушай|включи|давай) музыку$/.test(command)) {
