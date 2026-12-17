@@ -392,7 +392,15 @@ const SELF = {
   nap: ["Лягу. /cancel, если бот ждал файл."],
   stretch: ["Встал. Меню на месте."]
 };
-const poseFile = { idle: "idle", happy: "happy", angry: "angry", sleep: "sleep", walk: "walk", jump: "jump" };
+const poseFile = {
+  idle:"idle", happy:"happy", angry:"angry", sleep:"sleep", walk:"walk", jump:"jump",
+  sit:"idle", peek:"happy", look:"idle", eat:"happy", sway:"happy",
+  dance:"jump", stretch:"jump", paint:"happy", excited:"jump"
+};
+const beatAlias = {
+  sit:"look", peek:"peek", look:"look", eat:"eat", sway:"sway",
+  dance:"dance", stretch:"stretch", paint:"paint", excited:"excited"
+};
 const pet = document.getElementById("pet");
 const sprite = document.getElementById("sprite");
 const line = document.getElementById("line");
@@ -520,8 +528,10 @@ document.getElementById("stage").addEventListener("click", (event) => {
   actionTimer = setTimeout(() => show("idle", "idle"), 1700);
 });
 function show(pose, beat) {
-  sprite.src = "pet/" + (poseFile[pose] || "idle") + ".png";
-  pet.className = "pet " + beat + (pose === "sleep" ? " at-bed" : (x >= 67 ? " at-desk" : ""));
+  const spritePose = poseFile[pose] || "idle";
+  const motion = beatAlias[beat] || beat;
+  sprite.src = "pet/" + spritePose + ".png";
+  pet.className = "pet " + motion + (pose === "sleep" ? " at-bed" : (x >= 67 ? " at-desk" : ""));
   pet.style.setProperty("--face", face);
   pet.style.left = x + "%";
 }
