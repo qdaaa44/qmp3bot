@@ -608,7 +608,8 @@ const ACTION_ACTIVITY = {
   jump:"paper_plane", dance:"dance_mirror", eat:"make_sandwich", sit:"read_book",
   stretch:"yoga", laugh:"celebrate", surprised:"hide_surprise"
 };
-function activityFromCommand(command) {\n  command = command.toLocaleLowerCase("ru-RU").replace(/ё/g, "е");
+function activityFromCommand(command) {
+  command = command.toLocaleLowerCase("ru-RU").replace(/ё/g, "е");
   if (!window.KudaActivities) return null;
   const aliases = [
     [/полей|поливай|цветы/, "water_plants"], [/почитай|читай книгу|книгу/, "read_book"],
