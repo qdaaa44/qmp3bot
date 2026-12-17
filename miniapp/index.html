@@ -240,6 +240,27 @@
   .kuda-activity-scene.from-right .kuda-activity-art { transform:scaleX(-1); }
   .kuda-activity-art .activity-reach { transform-box:fill-box; transform-origin:0% 50%; animation:kuda-reach 1.05s ease-in-out infinite; }
   .kuda-activity-art .activity-hand { fill:#caa17e; stroke:#211918; stroke-width:2; }
+  .kuda-activity-scene.act-water .activity-reach,
+  .kuda-activity-scene.act-spray .activity-reach,
+  .kuda-activity-scene.act-sprinkle .activity-reach { animation:reach-pour 1.2s ease-in-out infinite; }
+  .kuda-activity-scene.act-read .activity-reach,
+  .kuda-activity-scene.act-write .activity-reach,
+  .kuda-activity-scene.act-fold .activity-reach,
+  .kuda-activity-scene.act-place .activity-reach { animation:reach-precise 1.5s ease-in-out infinite; }
+  .kuda-activity-scene.act-wipe .activity-reach,
+  .kuda-activity-scene.act-sweep .activity-reach { animation:reach-sweep .85s ease-in-out infinite; }
+  .kuda-activity-scene.act-press .activity-reach,
+  .kuda-activity-scene.act-punch .activity-reach { animation:reach-tap .58s ease-in-out infinite; }
+  .kuda-activity-scene.act-toss .activity-reach,
+  .kuda-activity-scene.act-stack .activity-reach { animation:reach-throw 1.1s ease-in-out infinite; }
+  .kuda-activity-scene.act-tune .activity-reach,
+  .kuda-activity-scene.act-spin .activity-reach { animation:reach-turn .9s ease-in-out infinite; }
+  @keyframes reach-pour { 0%,100%{transform:rotate(0)} 50%{transform:rotate(-7deg) translate(2px,-2px)} }
+  @keyframes reach-precise { 0%,100%{transform:translate(0,0)} 50%{transform:translate(2px,-3px)} }
+  @keyframes reach-sweep { 0%,100%{transform:translateX(-3px) rotate(-2deg)} 50%{transform:translateX(5px) rotate(3deg)} }
+  @keyframes reach-tap { 0%,100%{transform:translateY(0)} 45%{transform:translateY(5px)} }
+  @keyframes reach-throw { 0%,100%{transform:translate(0,0) rotate(0)} 45%{transform:translate(6px,-5px) rotate(5deg)} }
+  @keyframes reach-turn { 0%,100%{transform:rotate(-3deg)} 50%{transform:rotate(4deg)} }
   .kuda-activity-art .tool-motion,
   .kuda-activity-art .target-motion { transform-box:fill-box; transform-origin:50% 80%; }
   .kuda-activity-art .prop-shadow { fill:#090606; opacity:.38; filter:blur(3px); }
