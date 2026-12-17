@@ -69,7 +69,8 @@
   .pet.walk img { animation: walk-cycle .42s ease-in-out infinite; }
   .pet.sleep img { animation: sleep-breath 3.8s ease-in-out infinite; }
   .pet.jump img { animation: jump-body .58s cubic-bezier(.2,.8,.25,1); }
-  .pet.eat img { animation: eat-body .62s ease-in-out infinite; }\n  .pet.sit img { animation: look-body 2.4s ease-in-out infinite; }
+  .pet.eat img { animation: eat-body .62s ease-in-out infinite; }
+  .pet.sit img { animation: look-body 2.4s ease-in-out infinite; }
   .pet.stretch img { animation: stretch-body 1.35s ease-in-out both; }
   .pet.dance img { animation: dance-body .72s ease-in-out infinite; }
   .pet.peek img { animation: peek-body 1.8s cubic-bezier(.2,.7,.25,1) both; }
@@ -635,7 +636,13 @@ async function live() {
 async function talk(text) {
   if (!text || busy) return;
   const command = text.trim().toLocaleLowerCase("ru-RU").replace(/[.!?,;:]+$/g, "");
-  if (/^(поспи|спи|ложись|иди спать|вздремни)$/.test(command)) {\n    busy = true; hold = Date.now() + 15000; interactionHold = hold;\n    try { await sleepInBed(7000); }\n    finally { busy = false; hold = Date.now() + 4500; interactionHold = Date.now() + 1800; }\n    return;\n  }\n  const requestedActivity = activityFromCommand(command);
+  if (/^(поспи|спи|ложись|иди спать|вздремни)$/.test(command)) {
+    busy = true; hold = Date.now() + 15000; interactionHold = hold;
+    try { await sleepInBed(7000); }
+    finally { busy = false; hold = Date.now() + 4500; interactionHold = Date.now() + 1800; }
+    return;
+  }
+  const requestedActivity = activityFromCommand(command);
   if (requestedActivity) {
     busy = true; hold = Date.now() + 14000; interactionHold = hold;
     try { await playKudaActivity(requestedActivity); }
@@ -666,7 +673,8 @@ async function talk(text) {
     const data = await response.json();
     const reply = data.ok ? data.text : (data.error || "Не ответил.");
     line.textContent = reply;
-    if (data.action === "sleep") await sleepInBed(7000);\n    else if (data.action && ACTION_ACTIVITY[data.action]) await playKudaActivity(ACTION_ACTIVITY[data.action]);
+    if (data.action === "sleep") await sleepInBed(7000);
+    else if (data.action && ACTION_ACTIVITY[data.action]) await playKudaActivity(ACTION_ACTIVITY[data.action]);
     history = history.concat([{ role: "user", text }, { role: "model", text: reply }]).slice(-8);
     bondUp(1); persist();
   } catch (error) {
