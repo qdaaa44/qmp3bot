@@ -144,13 +144,13 @@
       : item.id === "paper_plane"
       ? '<path class="spark" d="M103 20l8-6m-2 17l11 2m-19-1l-4 9" stroke="#f2d89d" stroke-width="3"/>'
       : '<path class="spark" d="M109 20l3-7m0 12l8 2" stroke="#e7c77d" stroke-width="3" fill="none"/>';
-    const arm = '<g class="activity-kuda-arm"><path d="M105 88Q123 82 143 70" fill="none" stroke="#211918" stroke-width="11" stroke-linecap="round"/><path d="M105 86Q123 80 143 68" fill="none" stroke="#b99575" stroke-width="6" stroke-linecap="round"/><ellipse class="activity-kuda-hand" cx="147" cy="67" rx="6" ry="4.5"/></g>';
-    return '<svg class="kuda-activity-art" viewBox="0 0 320 170" role="img" aria-label="'+item.title+'">'+
-      '<ellipse class="prop-shadow" cx="160" cy="158" rx="148" ry="8"/>'+
-      '<g class="target-position" transform="translate(230 72) scale(.60)"><g class="target-motion">'+target+'</g></g>'+
-      '<image id="activityKudaSprite" class="activity-kuda pose-idle" href="pet/idle.png" x="15" y="3" width="112" height="150" preserveAspectRatio="xMidYMax meet"/>'+
+    // The real room sprite stays visible; this overlay contains only props and a reaching arm.
+    const arm = '<g class="activity-reach"><path d="M4 112Q42 102 82 92T151 82" fill="none" stroke="#211918" stroke-width="13" stroke-linecap="round"/><path d="M4 109Q42 99 82 89T151 79" fill="none" stroke="#b99575" stroke-width="7" stroke-linecap="round"/><ellipse class="activity-hand" cx="153" cy="78" rx="8" ry="6"/></g>';
+    return '<svg class="kuda-activity-art" viewBox="0 0 320 170" role="img" aria-label="' + item.title + '">'+
+      '<ellipse class="prop-shadow" cx="194" cy="158" rx="122" ry="8"/>'+
+      '<g class="target-position" transform="translate(226 72) scale(.66)"><g class="target-motion">'+target+'</g></g>'+
       arm+
-      '<g class="tool-position" transform="translate(130 48) scale(.55)"><g class="tool-motion">'+tool+'</g></g>'+extra+'</svg>';
+      '<g class="tool-position" transform="translate(142 48) scale(.62)"><g class="tool-motion">'+tool+'</g></g>'+extra+'</svg>';
   }
   const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
   let active = null, activePromise = null, lastId = "";
@@ -175,17 +175,13 @@
       scene.className = "kuda-activity-scene act-" + item.action;
       const fromRight = item.spot > 60;
       scene.classList.toggle("from-right", fromRight);
-      scene.style.left = Math.max(0, Math.min(34, item.spot - (fromRight ? 42 : 27))) + "%";
+      scene.style.left = Math.max(0, Math.min(54, item.spot - 14)) + "%";
       scene.innerHTML = art(item) + '<div class="kuda-activity-caption">' + item.title + '</div>';
       ctx.stage.classList.add("activity-running");
-      const activitySprite = scene.querySelector("#activityKudaSprite");
       const setPose = (pose) => {
+        // Animate the actual room character; the prop scene is only an overlay.
         ctx.show(pose, pose);
-        if (activitySprite) {
-          const src = ctx.sprite && ctx.sprite.getAttribute("src");
-          activitySprite.setAttribute("href", src || "pet/idle.png");
-          activitySprite.setAttribute("class", "activity-kuda pose-" + pose);
-        }
+        scene.dataset.pose = pose;
       };
       try {
         ctx.say(item.caption);
@@ -194,9 +190,9 @@
         await wait(travel + 180);
         scene.classList.add("visible");
         setPose(item.first);
-        await wait(2600);
+        await wait(1900);
         setPose(item.second);
-        await wait(3200);
+        await wait(2600);
         scene.classList.remove("visible");
         await wait(350);
         setPose("idle");
