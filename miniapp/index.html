@@ -638,7 +638,7 @@ function activityFromCommand(command) {
   return window.KudaActivities.activities.find(a => command.includes(a.title.toLocaleLowerCase("ru-RU").replace(/ё/g,"е")) || command.includes(a.id.replace(/_/g," ")))?.id || null;
 }
 function activitiesFromCommand(command) {
-  const parts = command.split(/\\s+(?:и|затем|потом|а потом)\\s+/).map(part => part.trim()).filter(Boolean);
+  const parts = command.split(/\s+(?:и|затем|потом|а потом)\s+/).map(part => part.trim()).filter(Boolean);
   const ids = parts.map(activityFromCommand).filter(Boolean);
   return [...new Set(ids)];
 }
