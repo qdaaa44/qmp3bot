@@ -136,7 +136,7 @@
     const tool = icons[item.tool] || icons.book;
     const target = icons[item.target] || icons.paper;
     const extra = item.id === "water_plants"
-      ? '<path class="water-drops" d="M94 61q-8 10 0 15q8-5 0-15m-4 18q-6 8 0 12q6-4 0-12" fill="#9ed7df"/>'
+      ? '<path class="water-drops" d="M203 78q-8 10 0 15q8-5 0-15m12 2q-6 8 0 12q6-4 0-12" fill="#9ed7df"/>'
       : item.id === "make_coffee" || item.id === "meditate"
       ? '<path class="steam" d="M112 30q-8-10 0-18m10 18q-8-10 0-18" fill="none" stroke="#d8cbb8" stroke-width="3"/>'
       : item.id === "feed_fish"
@@ -144,13 +144,13 @@
       : item.id === "paper_plane"
       ? '<path class="spark" d="M103 20l8-6m-2 17l11 2m-19-1l-4 9" stroke="#f2d89d" stroke-width="3"/>'
       : '<path class="spark" d="M109 20l3-7m0 12l8 2" stroke="#e7c77d" stroke-width="3" fill="none"/>';
-    const arm = '<g class="activity-kuda-arm"><path d="M104 88Q126 84 151 73" fill="none" stroke="#211918" stroke-width="14" stroke-linecap="round"/><path d="M104 86Q126 82 151 71" fill="none" stroke="#b99575" stroke-width="8" stroke-linecap="round"/><ellipse class="activity-kuda-hand" cx="154" cy="70" rx="7" ry="5"/></g>';
+    const arm = '<g class="activity-kuda-arm"><path d="M105 88Q123 82 143 70" fill="none" stroke="#211918" stroke-width="11" stroke-linecap="round"/><path d="M105 86Q123 80 143 68" fill="none" stroke="#b99575" stroke-width="6" stroke-linecap="round"/><ellipse class="activity-kuda-hand" cx="147" cy="67" rx="6" ry="4.5"/></g>';
     return '<svg class="kuda-activity-art" viewBox="0 0 320 170" role="img" aria-label="'+item.title+'">'+
       '<ellipse class="prop-shadow" cx="160" cy="158" rx="148" ry="8"/>'+
-      '<g class="target" transform="translate(235 66) scale(.68)">'+target+'</g>'+
+      '<g class="target-position" transform="translate(230 72) scale(.60)"><g class="target-motion">'+target+'</g></g>'+
       '<image id="activityKudaSprite" class="activity-kuda pose-idle" href="pet/idle.png" x="15" y="3" width="112" height="150" preserveAspectRatio="xMidYMax meet"/>'+
       arm+
-      '<g class="tool" transform="translate(160 53) scale(.68)">'+tool+'</g>'+extra+'</svg>';
+      '<g class="tool-position" transform="translate(130 48) scale(.55)"><g class="tool-motion">'+tool+'</g></g>'+extra+'</svg>';
   }
   const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
   let active = null, activePromise = null, lastId = "";
