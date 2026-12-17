@@ -144,13 +144,13 @@
       : item.id === "paper_plane"
       ? '<path class="spark" d="M103 20l8-6m-2 17l11 2m-19-1l-4 9" stroke="#f2d89d" stroke-width="3"/>'
       : '<path class="spark" d="M109 20l3-7m0 12l8 2" stroke="#e7c77d" stroke-width="3" fill="none"/>';
-    const arm = item.spot > 50
-      ? '<g class="kuda-arm"><path d="M224 103Q207 87 194 79Q185 73 176 66" fill="none" stroke="#211918" stroke-width="15" stroke-linecap="round"/><path d="M224 101Q207 85 194 77Q185 71 176 64" fill="none" stroke="#b99575" stroke-width="9" stroke-linecap="round"/><ellipse cx="174" cy="62" rx="8" ry="6" fill="#caa17e" stroke="#211918" stroke-width="2"/></g>'
-      : '<g class="kuda-arm"><path d="M-5 103Q12 87 25 79Q34 73 43 66" fill="none" stroke="#211918" stroke-width="15" stroke-linecap="round"/><path d="M-5 101Q12 85 25 77Q34 71 43 64" fill="none" stroke="#b99575" stroke-width="9" stroke-linecap="round"/><ellipse cx="45" cy="62" rx="8" ry="6" fill="#caa17e" stroke="#211918" stroke-width="2"/></g>';
-    return '<svg class="kuda-activity-art" viewBox="0 0 220 132" role="img" aria-label="'+item.title+'">'+
-      '<ellipse class="prop-shadow" cx="110" cy="119" rx="92" ry="8"/>'+
-      '<g class="target" transform="translate(14 26) scale(.88)">'+target+'</g>'+
-      '<g class="tool" transform="translate(120 25) scale(.88)">'+tool+'</g>'+extra+arm+'</svg>';
+    const arm = '<g class="activity-kuda-arm"><path d="M151 83Q169 78 183 66" fill="none" stroke="#211918" stroke-width="13" stroke-linecap="round"/><path d="M151 81Q169 76 183 64" fill="none" stroke="#b99575" stroke-width="8" stroke-linecap="round"/><ellipse class="activity-kuda-hand" cx="185" cy="63" rx="7" ry="5"/></g>';
+    return '<svg class="kuda-activity-art" viewBox="0 0 260 150" role="img" aria-label="'+item.title+'">'+
+      '<ellipse class="prop-shadow" cx="130" cy="139" rx="116" ry="8"/>'+
+      '<g class="target" transform="translate(3 47) scale(.72)">'+target+'</g>'+
+      '<image id="activityKudaSprite" class="activity-kuda" href="pet/idle.png" x="83" y="5" width="78" height="133" preserveAspectRatio="xMidYMax meet"/>'+
+      arm+
+      '<g class="tool" transform="translate(174 36) scale(.72)">'+tool+'</g>'+extra+'</svg>';
   }
   const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
   let active = null, lastId = "";
@@ -171,22 +171,33 @@
     active = id; lastId = id;
     const scene = ensureScene(ctx.stage);
     scene.className = "kuda-activity-scene act-" + item.action;
-    scene.style.left = (item.spot > 50 ? Math.max(8,item.spot-43) : Math.min(54,item.spot+5)) + "%";
+    scene.style.left = Math.max(1,Math.min(43,item.spot-28)) + "%";
     scene.innerHTML = art(item) + '<div class="kuda-activity-caption">'+item.title+'</div>';
+    ctx.stage.classList.add("activity-running");
+    const activitySprite = scene.querySelector("#activityKudaSprite");
+    const syncSprite = () => {
+      if (activitySprite && ctx.sprite) activitySprite.setAttribute("href",ctx.sprite.getAttribute("src") || "pet/idle.png");
+    };
     ctx.say(item.caption);
-    ctx.show("walk","walk");
-    const travel = ctx.go(item.spot);
-    await wait(travel + 180);
-    scene.classList.add("visible");
-    ctx.show(item.first,item.first);
-    await wait(2200);
-    ctx.show(item.second,item.second);
-    await wait(2800);
-    scene.classList.remove("visible");
-    await wait(420);
-    ctx.show("idle","idle");
-    active = null;
-    return true;
+    try {
+      ctx.show("walk","walk");
+      const travel = ctx.go(item.spot);
+      await wait(travel + 180);
+      scene.classList.add("visible");
+      ctx.show(item.first,item.first); syncSprite();
+      await wait(2200);
+      ctx.show(item.second,item.second); syncSprite();
+      await wait(2800);
+      scene.classList.remove("visible");
+      await wait(420);
+      ctx.show("idle","idle");
+      return true;
+    } finally {
+      scene.classList.remove("visible");
+      ctx.stage.classList.remove("activity-running");
+      ctx.show("idle","idle");
+      active = null;
+    }
   }
   function random() {
     const pool = activities.filter(a => a.id !== lastId);
