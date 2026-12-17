@@ -174,7 +174,7 @@
       scene.className = "kuda-activity-scene act-" + item.action + " act-id-" + item.id;
       const fromRight = item.spot > 60;
       scene.classList.toggle("from-right", fromRight);
-      scene.style.left = Math.max(0, Math.min(48, item.spot - 26)) + "%";
+      scene.style.left = Math.max(0, Math.min(24, item.spot - 38)) + "%";
       scene.innerHTML = art(item) + '<div class="kuda-activity-caption">' + item.title + '</div>';
       ctx.stage.classList.add("activity-running");
       const setPose = (pose) => {
