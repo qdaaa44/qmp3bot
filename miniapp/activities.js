@@ -138,7 +138,7 @@
     const extra = item.id === "water_plants"
       ? '<path class="water-drops" d="M180 78q-7 9 0 13q7-4 0-13m10 3q-6 8 0 11q6-3 0-11m10 1q-5 7 0 10q5-3 0-10" fill="#9ed7df"/>'
       : item.id === "make_coffee" || item.id === "meditate"
-      ? '<path class="steam" d="M201 77q-7-8 0-14m9 14q-7-8 0-14" fill="none" stroke="#d8cbb8" stroke-width="3"/>'
+      ? (item.id === "make_coffee" ? '<g><path class="coffee-stream" d="M171 81Q181 83 190 88" fill="none" stroke="#6b3b25" stroke-width="3.5" stroke-linecap="round"/><path class="steam" d="M201 77q-7-8 0-14m9 14q-7-8 0-14" fill="none" stroke="#e8ddd0" stroke-width="2.5"/></g>' : '<path class="steam" d="M112 30q-8-10 0-18m10 18q-8-10 0-18" fill="none" stroke="#d8cbb8" stroke-width="3"/>')
       : item.id === "feed_fish"
       ? '<g class="water-drops" fill="#e6c47b"><circle cx="100" cy="34" r="3"/><circle cx="108" cy="42" r="2.5"/><circle cx="98" cy="48" r="2"/></g>'
       : item.id === "paper_plane"
@@ -174,7 +174,7 @@
       scene.className = "kuda-activity-scene act-" + item.action + " act-id-" + item.id;
       const fromRight = item.spot > 60;
       scene.classList.toggle("from-right", fromRight);
-      scene.style.left = Math.max(0, Math.min(24, item.spot - 38)) + "%";
+      scene.style.left = (item.spot - 26) + "%";
       scene.innerHTML = art(item) + '<div class="kuda-activity-caption">' + item.title + '</div>';
       ctx.stage.classList.add("activity-running");
       const setPose = (pose) => {
