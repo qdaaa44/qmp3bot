@@ -132,80 +132,6 @@
   icons.pencil = icons.pen;
   icons.notebook = icons.notepad;
 
-  function art(item) {
-    const tool = icons[item.tool] || icons.book;
-    const target = icons[item.target] || icons.paper;
-    const EFFECTS = {
-      water_plants:'<path class="fx-water" d="M207 79Q205 101 216 123"/><g class="fx-drops"><circle cx="207" cy="93" r="2.5"/><circle cx="212" cy="106" r="2"/><circle cx="216" cy="118" r="2.5"/></g>',
-      make_coffee:'<path class="fx-coffee" d="M209 104Q214 112 214 126"/><path class="fx-steam" d="M208 118q-5-7 0-13m8 13q-5-7 0-13m8 13q-5-7 0-13"/>',
-      water_cactus:'<g class="fx-mist"><circle cx="204" cy="92" r="2"/><circle cx="213" cy="98" r="2.5"/><circle cx="221" cy="92" r="2"/></g>',
-      feed_fish:'<g class="fx-food"><circle cx="213" cy="90" r="2.5"/><circle cx="220" cy="99" r="2"/><circle cx="226" cy="107" r="2.5"/><circle cx="232" cy="115" r="2"/></g><path class="fx-ripple" d="M205 137q14-7 28 0m-23 5q9-4 18 0"/>',
-      take_photo:'<path class="fx-flash" d="M190 50l8-10 8 10-8 10z"/>',
-      clean_shelf:'<g class="fx-dust"><circle cx="210" cy="73" r="3"/><circle cx="222" cy="68" r="2"/><circle cx="235" cy="74" r="2.5"/></g>',
-      write_notes:'<path class="fx-ink" d="M199 125q8-8 16 0t16 0"/>',
-      make_beat:'<g class="fx-equalizer"><path d="M204 72v15m8-24v24m8-17v17m8-28v28"/></g>',
-      tune_guitar:'<path class="fx-vibration" d="M211 55q10-10 20 0m-24-7q14-17 28 0"/>',
-      play_game:'<g class="fx-game"><path d="M218 54l5-5m-5 5l5 5m9-10l5 5-5 5"/></g>',
-      fold_laundry:'<path class="fx-fold" d="M200 105l14 10 14-10"/>',
-      dance_mirror:'<g class="fx-sparkles"><path d="M210 50v12m-6-6h12m15-13v9m-4-4h8"/></g>',
-      shadow_boxing:'<path class="fx-impact" d="M224 70l8-7m-4 13l11-1m-15-17l2-9"/>',
-      yoga:'<path class="fx-breath" d="M205 66q10-8 20 0t20 0"/>',
-      juggle:'<g class="fx-juggle"><circle cx="209" cy="52" r="5"/><circle cx="230" cy="38" r="5"/><circle cx="248" cy="54" r="5"/></g>',
-      build_tower:'<path class="fx-build" d="M220 74v-16m-7 8h14"/>',
-      solve_puzzle:'<path class="fx-snap" d="M222 92l5 5 10-12"/>',
-      draw_doodle:'<path class="fx-drawing" d="M197 128q8-13 15 0t15 0t15-4"/>',
-      read_book:'<path class="fx-page" d="M220 85q9-8 18 0"/>',
-      read_comic:'<path class="fx-page" d="M220 85q9-8 18 0"/>',
-      listen_radio:'<g class="fx-radio"><path d="M216 48q12-12 24 0m-30-6q18-19 36 0"/></g>',
-      practice_dj:'<path class="fx-vinyl" d="M220 105a17 17 0 1 0 1 0"/>',
-      sing_along:'<g class="fx-notes"><path d="M214 54q-8-10 0-15m12 18q-8-10 0-15m12 18q-8-10 0-15"/></g>',
-      look_stars:'<g class="fx-stars"><path d="M216 48v12m-6-6h12m15-12v9m-4-4h8"/></g>',
-      watch_rain:'<g class="fx-rain"><path d="M216 70l-4 12m14-14l-4 12m14-12l-4 12"/></g>',
-      paper_plane:'<path class="fx-flight" d="M190 52Q230 22 275 42"/>',
-      origami:'<path class="fx-fold" d="M203 108l12-12 12 12"/>',
-      make_sandwich:'<path class="fx-stack" d="M213 115v-14m-6 7h12"/>',
-      drink_water:'<path class="fx-water-fill" d="M220 108v22"/>',
-      eat_cookie:'<g class="fx-crumbs"><circle cx="207" cy="92" r="2"/><circle cx="216" cy="98" r="2"/><circle cx="223" cy="91" r="1.7"/></g>',
-      stretch_yawn:'<path class="fx-yawn" d="M215 45q12-10 24 0"/>',
-      polish_vinyl:'<path class="fx-clean-ring" d="M220 105a17 17 0 1 0 1 0"/>',
-      sort_records:'<path class="fx-sort" d="M208 74h24m-20 7h20m-16 7h16"/>',
-      check_speakers:'<g class="fx-sound"><path d="M210 52q10-12 20 0m-26-7q16-20 32 0"/></g>',
-      make_playlist:'<path class="fx-check" d="M205 70l5 5 9-11m2 14l5 5 9-11"/>',
-      fix_toy:'<g class="fx-sparks"><path d="M214 82l-5-5m15 4l5-6m-7 15l4 5"/></g>',
-      arrange_pillows:'<path class="fx-fluff" d="M206 88q12-10 24 0"/>',
-      dust_turntable:'<g class="fx-dust"><circle cx="210" cy="75" r="3"/><circle cx="224" cy="69" r="2"/><circle cx="236" cy="76" r="2"/></g>',
-      window_greeting:'<path class="fx-wave" d="M212 50q10-10 20 0t20 0"/>',
-      little_parade:'<g class="fx-music"><path d="M212 46l6-8 6 8m5 7l6-8 6 8"/></g>',
-      meditate:'<path class="fx-steam" d="M210 76q-6-8 0-15m10 15q-6-8 0-15"/>',
-      daydream:'<g class="fx-thought"><circle cx="220" cy="55" r="4"/><circle cx="232" cy="44" r="6"/><circle cx="248" cy="34" r="8"/></g>',
-      celebrate:'<g class="fx-confetti"><path d="M208 45l5 8m8-17l-2 9m15-7l5 8m8-2l-5 7"/></g>',
-      hide_surprise:'<path class="fx-ribbon" d="M211 92q-12-14 0-18 10 2 0 18m0 0q12-14 0-18"/>',
-      count_coins:'<g class="fx-coins"><circle cx="212" cy="76" r="4"/><circle cx="224" cy="68" r="4"/><circle cx="236" cy="76" r="4"/></g>'
-    };
-    const extra = EFFECTS[item.id] || '<path class="fx-spark" d="M220 50l4-8m0 13l8 2"/>';
-    // The real room sprite stays visible; this overlay contains only props and a reaching arm.
-    // Grip points are defined in each prop's own 0..100 SVG space.
-    // The hand is transformed into the scene's coordinates so it actually meets the held object.
-    const GRIPS = {
-      wateringcan:[43,18], book:[52,60], kettle:[12,48], camera:[78,54], cloth:[45,45],
-      controller:[48,55], pen:[28,70], drumpad:[45,45], guitar:[78,18], sprayer:[55,20],
-      fishfood:[50,28], shirt:[45,50], speaker:[47,35], glove:[48,58], waterbottle:[50,25],
-      ball:[48,48], blocks:[48,66], puzzlepiece:[50,50], crayon:[50,50], bookmark:[30,30],
-      radio:[45,50], vinyl:[48,50], microphone:[50,18], telescope:[50,45], umbrella:[50,45],
-      paperplane:[50,50], paper:[50,50], bread:[50,62], bottle:[50,25], cookie:[50,50],
-      cleaningbrush:[50,50], recordcrate:[50,55], pencil:[28,70], screwdriver:[25,65],
-      pillow:[50,45], duster:[50,40], curtain:[50,50], drum:[50,45], incense:[50,25],
-      cloudlamp:[50,50], confetti:[50,35], ribbon:[50,50], coins:[50,45]
-    };
-    const grip = GRIPS[item.tool] || [50,50];
-    const handX = Math.round(130 + grip[0] * .78);
-    const handY = Math.round(65 + grip[1] * .78);
-    const arm = '<g class="activity-reach"><path d="M148 132Q151 118 ' + (handX-7) + ' ' + (handY+6) + 'T' + handX + ' ' + handY + '" fill="none" stroke="#211918" stroke-width="13" stroke-linecap="round"/><path d="M148 129Q151 115 ' + (handX-7) + ' ' + (handY+3) + 'T' + handX + ' ' + (handY-3) + '" fill="none" stroke="#b99575" stroke-width="7" stroke-linecap="round"/><ellipse class="activity-hand" cx="' + handX + '" cy="' + handY + '" rx="8" ry="6"/></g>';
-    return '<svg class="kuda-activity-art" viewBox="0 0 320 170" role="img" aria-label="' + item.title + '">'+
-      '<ellipse class="prop-shadow" cx="222" cy="158" rx="92" ry="7"/>'+
-      '<g class="target-position" transform="translate(180 91) scale(.78)"><g class="target-motion">'+target+'</g></g>'+
-      '<g class="tool-position" transform="translate(130 65) scale(.78)"><g class="tool-motion">'+tool+'</g></g>'+extra+arm+'</svg>';
-  }
   const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
   // Each activity is a small task with a beginning, visible work stages and a finished result.
   const TASKS = {
@@ -233,11 +159,11 @@
     practice_dj:["Ставит пластинку на диск","Опускает иглу","Крутит винил и сводит ритм","Сет готов!"],
     sing_along:["Подходит к микрофону","Настраивает стойку","Поёт припев","Песня исполнена!"],
     look_stars:["Подвигает телескоп","Наводит на небо","Рассматривает звезду","Звезда найдена!"],
-    watch_rain:["Подходит к окну","Раскрывает зонт","Следит за дорожками дождя","Дождь переждали!"],
+    watch_rain:["Подходит к окну","Раскрывает зонт","Следит за дорожками дождя","Смотрит, как дождь стекает по стеклу."],
     paper_plane:["Берёт лист бумаги","Складывает крылья","Прижимает сгибы","Самолётик готов — запускает!"],
     origami:["Расправляет лист","Складывает первый угол","Формирует крылья и хвост","Журавлик готов!"],
     make_sandwich:["Кладёт первый ломтик хлеба","Добавляет сыр","Кладёт колбасу и зелень","Накрывает вторым ломтиком — бутерброд готов!"],
-    drink_water:["Ставит стакан","Открывает бутылку","Наливает воду","Стакан наполнен — можно пить!"],
+    drink_water:["Ставит стакан","Открывает бутылку","Наливает воду","Делает глоток воды."],
     eat_cookie:["Берёт печенье с тарелки","Подносит ко рту","Откусывает кусочек","Печенье съедено!"],
     stretch_yawn:["Подходит к подушке","Потягивает руки вверх","Зевает и расслабляется","Проснулся и размялся!"],
     polish_vinyl:["Берёт щёточку","Кладёт пластинку ровно","Чистит дорожки по кругу","Пластинка чистая!"],
@@ -255,73 +181,413 @@
     hide_surprise:["Берёт коробку","Кладёт сюрприз внутрь","Закрывает крышку","Оборачивает ленту и завязывает бант — подарок готов!"],
     count_coins:["Собирает монетки","Считает их по одной","Опускает в копилку","Все монетки на месте!"]
   };
-  let active = null, activePromise = null, lastId = "";
-  function ensureScene(stage) {
-    let scene = stage.querySelector("#kudaActivityScene");
-    if (scene) return scene;
-    scene = document.createElement("div");
-    scene.id = "kudaActivityScene";
-    scene.className = "kuda-activity-scene";
-    scene.setAttribute("aria-hidden", "true");
-    stage.appendChild(scene);
-    return scene;
-  }
-  function run(id, ctx) {
-    const item = activities.find(a => a.id === id);
-    if (!item) return Promise.resolve(false);
-    if (activePromise) return activePromise.catch(() => false).then(() => run(id, ctx));
-    active = id; lastId = id;
-    activePromise = (async () => {
-      const scene = ensureScene(ctx.stage);
-      scene.className = "kuda-activity-scene act-" + item.action + " act-id-" + item.id;
-      scene.classList.toggle("from-right", item.spot > 60);
-      scene.style.left = (item.spot - 39) + "%";
-      scene.innerHTML = art(item) + '<div class="kuda-activity-caption"></div><div class="kuda-task-progress"><span></span></div>';
-      const caption = scene.querySelector(".kuda-activity-caption");
-      const progress = scene.querySelector(".kuda-task-progress span");
-      const steps = TASKS[item.id] || [item.caption, "Кьюда выполняет действие", "Проверяет результат", "Готово!"];
-      ctx.stage.classList.add("activity-running");
-      const setPose = pose => { ctx.show(pose, pose); scene.dataset.pose = pose; };
-      const stepPose = [item.first, item.second, item.action === "toss" ? "jump" : item.second, "excited"];
-      try {
-        ctx.say(steps[0]);
-        setPose("walk");
-        const travel = Number(ctx.go(item.spot)) || 0;
-        await wait(travel + 180);
-        scene.classList.add("visible");
-        for (let i=0;i<steps.length;i++) {
-          scene.dataset.step = String(i);
-          scene.classList.toggle("completed", i === steps.length - 1);
-          caption.textContent = steps[i];
-          progress.style.width = ((i + 1) / steps.length * 100) + "%";
-          ctx.say(steps[i]);
-          setPose(stepPose[Math.min(i, stepPose.length - 1)]);
-          await wait(i === steps.length - 1 ? 1450 : 1550);
-        }
-        scene.classList.add("finished");
-        caption.textContent = "✓ " + (steps[steps.length - 1].replace(/[.!…]+$/,""));
-        setPose("excited");
-        await wait(1150);
-        scene.classList.remove("visible");
-        await wait(250);
-        return true;
-      } catch (error) {
-        console.error("Kuda activity failed:", item.id, error);
-        ctx.say("Кьюда отвлёкся. Попробуй ещё раз.");
-        return false;
-      } finally {
-        scene.classList.remove("visible","finished","completed");
-        ctx.stage.classList.remove("activity-running");
-        ctx.show("idle", "idle");
-        active = null;
-        activePromise = null;
+  // Distances, sizes and heights are authored per scene, in design pixels.
+  // Position arrays: target X/Y/size, tool X/Y/size. Y is height above the work surface.
+  const layout={
+    water_plants:['pour',false,78,0,66,34,10,57],
+    read_book:['pages',true,68,0,62,47,10,28,'book',null],
+    make_coffee:['pour',true,81,0,43,33,0,48],
+    take_photo:['photo',true,77,0,44,36,0,47],
+    clean_shelf:['wipe',true,75,0,68,46,15,37],
+    play_game:['keys',true,84,0,70,44,4,43],
+    write_notes:['ink',true,74,0,47,44,12,31],
+    make_beat:['keys',true,88,0,60,45,2,47],
+    tune_guitar:['turn',false,63,0,94,49,32,28],
+    water_cactus:['spray',true,78,0,56,35,3,44],
+    feed_fish:['feed',true,80,0,62,37,8,36],
+    fold_laundry:['fold',true,83,0,62,42,0,46],
+    dance_mirror:['dance',false,95,0,113,42,0,42],
+    shadow_boxing:['punch',false,76,15,91,36,36,41],
+    yoga:['ground',false,7,-4,115,75,0,35],
+    juggle:['juggle',false,24,0,30,44,0,30,'ball',null],
+    build_tower:['stack',true,76,0,40,44,0,30],
+    solve_puzzle:['puzzle',true,79,0,54,44,0,27],
+    draw_doodle:['ink',true,77,0,53,43,7,30],
+    read_comic:['pages',true,69,0,62,43,12,23,'comic',null],
+    listen_radio:['radio',true,78,0,63,44,0,50,'radio',null],
+    practice_dj:['record',true,82,0,79,43,8,46],
+    sing_along:['sing',false,79,0,86,28,66,34],
+    look_stars:['look',false,94,89,29,53,0,81],
+    watch_rain:['rain',false,91,16,101,39,48,70],
+    paper_plane:['fly',true,69,0,46,40,0,41,'paperplane',null],
+    origami:['fold',true,77,0,55,43,0,55],
+    make_sandwich:['sandwich',true,78,0,54,43,7,38],
+    drink_water:['pour',true,76,0,45,39,5,45],
+    eat_cookie:['bite',true,76,0,49,42,0,32],
+    stretch_yawn:['ground',false,63,0,51,43,0,43],
+    polish_vinyl:['wipe',true,78,0,59,46,5,29],
+    sort_records:['sort',true,82,0,69,40,5,46],
+    check_speakers:['keys',true,88,0,55,48,0,62],
+    make_playlist:['ink',true,73,0,56,45,12,29],
+    fix_toy:['turn',true,72,0,59,42,4,36],
+    arrange_pillows:['pillow',false,79,0,91,38,12,53],
+    dust_turntable:['wipe',true,81,0,77,42,16,45],
+    window_greeting:['wave',false,95,16,104,75,16,79],
+    little_parade:['drum',false,92,0,40,44,38,60],
+    meditate:['ground',false,7,-3,81,72,0,43],
+    daydream:['dream',true,80,0,47,45,15,53],
+    celebrate:['celebrate',false,75,0,64,43,5,29],
+    hide_surprise:['gift',true,79,0,61,44,0,30],
+    count_coins:['coins',true,80,0,55,43,0,33]
+  };
+  Object.assign(icons,{
+    kettle:`<path d="M25 42Q28 23 48 24Q69 23 71 42L77 74Q73 83 50 84T20 73Z" fill="#ad6b45" class="prop-stroke"/><path d="M23 45Q6 35 9 57q1 14 13 10" fill="none" stroke="#573724" stroke-width="8"/><path d="M68 45q17 0 24-19l7 3q-8 22-24 34" fill="#ad6b45" class="prop-stroke"/><path d="M29 36q22-10 38 0m-24-11v-7h14v7m-28 25q-4 14 0 20" fill="none" stroke="#e0a57b" stroke-width="4" stroke-linecap="round"/>`,
+    sandwich:`<ellipse cx="50" cy="82" rx="47" ry="12" fill="#c6a792" stroke="#715550" stroke-width="3"/><g transform="translate(7 5)"><path d="M9 65Q7 38 29 30Q64 18 77 41L82 66Q55 83 9 65Z" fill="#a76b3d" class="prop-stroke"/><path d="M12 61Q14 39 30 33T70 40L80 57Q59 72 12 61" fill="#e1ba7d"/></g>`,
+    cheese:`<path d="m8 52 51-18 33 11-27 21-30 4Z" fill="#e3ad52" stroke="#a46d39" stroke-width="3"/><path d="m19 51 40-12 21 7-26 13Z" fill="#f3cb78"/>`,
+    salami:`<ellipse cx="37" cy="54" rx="27" ry="12" fill="#9e4c4a" stroke="#6b3834" stroke-width="3"/><ellipse cx="65" cy="53" rx="25" ry="11" fill="#b35b54" stroke="#6b3834" stroke-width="3"/><path d="M28 52h4m31-2h3m12 4h3m-31 2h3" stroke="#edaf86" stroke-width="3" stroke-linecap="round"/>`,
+    toasttop:`<path d="M7 56Q2 35 28 27q38-12 54 8l13 22Q64 73 18 69Z" fill="#a76b3d" class="prop-stroke"/><path d="M10 54q1-18 22-23 32-10 47 7l12 15q-34 17-70 11Z" fill="#e6bc81"/><path d="M27 50h3m18-9h3m14 14h3m4-13h2" stroke="#a7794f" stroke-width="3" stroke-linecap="round"/>`,
+    giftbox:`<path d="M15 47 51 36l34 11v35L50 95 15 83Z" fill="#a45051" class="prop-stroke"/><path d="m50 54 35-7v35L50 95" fill="#75343e"/><path d="m15 47 36-11 34 11-35 9Z" fill="#67313c" class="prop-stroke"/>`,
+    giftlid:`<path d="M12 57 50 46l38 10v12L50 81 12 69Z" fill="#bd6264" class="prop-stroke"/><path d="m50 68 38-12v12L50 81" fill="#9f4650"/><path d="M12 57 50 46l38 10-38 12Z" fill="#d78a77"/>`,
+    giftwrap:`<path d="m47 34 9 0 0 55-7 3Z" fill="#e7b365"/><path d="M49 40q-25-22-29-9-3 12 29 12m3-2q28-22 31-10 3 12-29 12" fill="none" stroke="#e7b365" stroke-width="6" stroke-linecap="round"/><circle cx="51" cy="42" r="5" fill="#ecc283"/>`,
+    flatcube:`<path d="M21 36 51 23l31 13v37L51 89 21 73Z" fill="#b25e55" class="prop-stroke"/><path d="m51 49 31-13v37L51 89" fill="#8f4844"/><path d="m21 36 30-13 31 13-31 13Z" fill="#dc8b67"/>`,
+    yogamat:`<path d="M22 51h54l19 28-86 2Z" fill="#799381" stroke="#516a5c" stroke-width="2"/><path d="m22 57 59-1 6 13-72 1m5 7 69-2" stroke="#9eaa8b" stroke-width="1.5" fill="none"/>`,
+    cushion:`<path d="M11 68q0-12 12-15 24-5 53-2 12 3 13 13l-2 13q-2 6-14 7l-51-1q-12-2-11-15" fill="#749184" stroke="#53675d" stroke-width="2"/><path d="M15 71q34 4 70 0" fill="none" stroke="#b3bf9e" stroke-width="2"/>`,
+    table:`<path d="M9 49l13-8h66l8 8v10H9Z" fill="#876044" class="prop-stroke"/><path d="M13 49l10-7h64l5 7Z" fill="#b28059"/><path d="M14 59h7v35h-7Zm69 0h7v35h-7Z" fill="#634332" class="prop-stroke"/><path d="M10 51H94" fill="none" stroke="#c69a6e" stroke-width="2"/>`,
+    present:`<path d="m29 60 8-24 33 5 6 24-18 18-21-5Z" fill="#82a393" class="prop-stroke"/><path d="m45 38 9 1 4 41-9 0Z" fill="#dacf9c"/>`
+  });
+  const pointData={
+    wateringcan:{g:[43,18],e:[95,17]},kettle:{g:[14,49],e:[97,27]},
+    bottle:{g:[38,42],e:[49,7]},sprayer:{g:[50,36],e:[71,28]},
+    fishfood:{g:[35,55],e:[64,26]},flowerpot:{r:[48,46]},mug:{r:[41,37]},
+    glass:{r:[49,20]},cactus:{r:[49,36]},fishbowl:{r:[53,28]},
+    pen:{g:[57,45],e:[20,75]},pencil:{g:[57,45],e:[20,75]},crayon:{g:[47,43],e:[22,71]},
+    microphone:{g:[49,66]},camera:{g:[31,58]},cleaningbrush:{g:[30,31]},duster:{g:[43,49]},
+    cloth:{g:[47,39]},cookie:{g:[32,60]},ribbon:{g:[49,51]},coins:{g:[43,54]},
+    glove:{g:[42,70]},drum:{g:[50,44]},umbrella:{g:[51,63]},paperplane:{g:[47,51]},
+  };
+  const n = (v)=>Number(v.toFixed(2)), clamp=(v,l,h)=>Math.max(l,Math.min(h,v));
+  const ease=(v)=>{v=clamp(v,0,1);return v*v*(3-2*v);};
+  const SVG='http://www.w3.org/2000/svg';
+  function drawStage(item,ctx,scene){
+    const [mode,table,tx,ty,ts,gx,gy,gs,main=item.tool,dest=item.target]=layout[item.id];
+    const dir=item.spot>=59?-1:1, side=dir<0?'left':'right';
+    const targetName=item.id==='build_tower'?'flatcube':dest;
+    const toolName=item.id==='build_tower'?'flatcube':main;
+    scene.innerHTML='<svg class="kuda-activity-art" aria-hidden="true"><defs><filter id="kuda-prop-shadow" x="-35%" y="-30%" width="180%" height="180%"><feDropShadow dx="0" dy="2" stdDeviation="1.25" flood-color="#261817" flood-opacity=".5"/></filter><pattern id="kuda-sleeve" width="9" height="9" patternUnits="userSpaceOnUse"><rect width="9" height="9" fill="#281d20"/><path d="M-1 5 5-1m0 12 7-7" stroke="#59403a" stroke-width="2"/></pattern></defs><g data-layer="ground" style="filter:url(#kuda-prop-shadow)"></g><g data-layer="work" style="filter:url(#kuda-prop-shadow)"></g><g data-layer="fx"></g><g data-layer="hand"></g></svg><span class="kuda-activity-caption"></span>';
+    const svg=scene.querySelector('svg'), layer=k=>svg.querySelector('[data-layer="'+k+'"]');
+    function element(tag,parent,attrs={}){
+      const o=document.createElementNS(SVG,tag);
+      for(const [k,v] of Object.entries(attrs))o.setAttribute(k,v);
+      parent.appendChild(o);return o;
+    }
+    function create(name,parent){
+      if(!name)return null;
+      if(!icons[name])throw new Error('Missing prop: '+name);
+      const el=element('g',parent,{'data-prop':name});el.innerHTML=icons[name];return {el,name};
+    }
+    const ground=layer('ground'), work=layer('work'), fx=layer('fx'), handLayer=layer('hand');
+    const worktable=table?create('table',ground):null;
+    const under=mode==='ground'&&(item.id==='yoga'||item.id==='meditate')?element('svg',stage,{class:'kuda-activity-underlay','aria-hidden':'true'}):null;
+    const target=create(targetName,under||ground), tool=create(toolName,work);
+    const extras=[];
+    const extra=name=>{const o=create(name,work);extras.push(o);return o;};
+    if(mode==='sandwich')['cheese','salami','toasttop'].forEach(extra);
+    if(mode==='gift')['present','giftlid','giftwrap'].forEach(extra);
+    if(mode==='stack'){extra('flatcube');extra('flatcube');}
+    if(mode==='juggle'){extra('ball');extra('ball');}
+    if(mode==='fly')extra('paper');
+    if(mode==='record')extra('vinyl');
+    if(mode==='drum')extra('pen');
+    const particles=Array.from({length:13},()=>element('circle',fx,{r:2,fill:'#a2d4d8'}));
+    const stream=element('path',fx,{fill:'none','stroke-width':2.4,'stroke-linecap':'round','data-effect':'stream'});
+    const ink=element('path',fx,{fill:'none',stroke:'#674d69','stroke-width':1.7,'stroke-linecap':'round','stroke-dasharray':62});
+    const page=element('path',fx,{fill:'#f2dec1',stroke:'#a88361','stroke-width':.85});
+    const sleeve=element('path',handLayer,{fill:'none',stroke:'url(#kuda-sleeve)','stroke-width':8.5,'stroke-linecap':'round'});
+    const paw=element('image',handLayer,{href:'pet/activity-paw-'+side+'.webp',width:16,height:15});
+    const label=scene.querySelector('.kuda-activity-caption'), stage=ctx.stage;
+    let w,h,petX,foot,scale,base,px,py,step=0,start=0,token,first=true,stopped=false,gripping=false;
+    const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const show=(o,yes)=>{if(o)o.el.style.display=yes?'':'none';};
+    const set=(o,x,y,z,rot=0,anchor=[50,85],mirror=false)=>{
+      if(!o)return;
+      o.x=petX+dir*x*scale;o.y=base-y*scale;o.z=z*scale/100;o.rot=rot*Math.PI*dir/180;o.f=(mirror&&dir<0)?-1:1;o.a=anchor;
+      o.el.setAttribute('transform','translate('+n(o.x)+' '+n(o.y)+') rotate('+n(o.rot*180/Math.PI)+') scale('+n(o.z*o.f)+' '+n(o.z)+') translate('+(-anchor[0])+' '+(-anchor[1])+')');
+    };
+    const position=(o,p)=>{
+      const x=(p[0]-o.a[0])*o.z*o.f,y=(p[1]-o.a[1])*o.z;
+      return [o.x+Math.cos(o.rot)*x-Math.sin(o.rot)*y,o.y+Math.sin(o.rot)*x+Math.cos(o.rot)*y];
+    };
+    function frame(now) {
+      if(stopped)return;
+      const bounds=stage.getBoundingClientRect(), body=ctx.pet.getBoundingClientRect();
+      w=stage.clientWidth;h=stage.clientHeight;scale=Math.min(1.13,Math.max(.79,w/350));
+      foot=h-9*scale;petX=body.left+body.width/2-bounds.left-stage.clientLeft;
+      const dim=Math.min(body.width,body.height);
+      px=petX+(dir<0?-13:16)*dim/150;py=body.bottom-bounds.top-stage.clientTop-dim*(1-.706);
+      base=foot-(table?50*scale:0);
+      svg.setAttribute('viewBox','0 0 '+w+' '+h);
+      under?.setAttribute('viewBox','0 0 '+w+' '+h);
+      const q=reduce?720:now-start,e=ease(q/740), beat=Math.sin(q*.015), l=(x,y)=>[petX+dir*x*scale,base-y*scale];
+      show(target,true);show(tool,true);extras.forEach(o=>show(o,false));
+      set(target,tx,ty,ts);set(tool,gx,gy,gs,0,[50,85],true);
+      if(worktable){const old=base;base=foot;set(worktable,tx-8,1,113,0,[53,93]);base=old;}
+      [stream,ink,page,...particles].forEach(o=>o.style.display='none');
+      let grip=step<3;
+      let direct=null;
+      function hold(x,y,z=gs,rot=0,anch=[50,85],mir=true){set(tool,x,y,z,rot,anch,mir);}
+      function touch(x,y){direct=l(x,y);}
+      function dots(x,y,color,spread=18,speed=1,fall=false){
+        const [X,Y]=l(x,y);
+        particles.forEach((o,i)=>{
+          const t=((q*.0009*speed+i*.11)%1), a=i*2.39;
+          o.style.display='';o.setAttribute('cx',n(X+Math.cos(a)*spread*t*scale));
+          o.setAttribute('cy',n(Y+(fall?1:-1)*t*38*scale+Math.sin(a)*spread*t*.23));
+          o.setAttribute('r',n((1.1+(i%3)*.65)*(1-t*.58)*scale));
+          o.setAttribute('fill',Array.isArray(color)?color[i%color.length]:color);o.setAttribute('opacity',n(1-t*.86));
+        });
       }
-    })();
+      switch(mode){
+        case 'pour':case 'spray':case 'feed': {
+          const plant=item.id==='water_plants', coffee=item.id==='make_coffee';
+          if(step===0){grip=false;}
+          if(step===1)hold(gx+(tx-gx-30)*e,gy+40*e,gs,-7*e);
+          if(step===2){
+            const destination=position(target,pointData[dest].r);
+            hold(tx-(plant?28:29),ty+(plant?68:59),gs,(plant?36:mode==='spray'?11:64)*e,[50,85],true);
+            if(e>.34){
+              const spout=pointData[main].e;
+              const from=position(tool,spout);
+              const delta=clamp(Math.abs(destination[0]-from[0]),0,18);
+              if(mode==='pour'&&delta>1){
+                const shift=clamp((destination[0]-from[0])*dir/scale,-12,12);
+                hold(tx-(plant?28:29)+shift,ty+(plant?68:59),gs,(plant?36:64)*e,[50,85],true);
+              }
+              const [a,b]=position(tool,spout),[c,d]=destination;
+              const color=coffee?'#936246':mode==='feed'?'#d9aa67':'#a2d4e4';
+              if(mode==='pour'){
+                stream.style.display='';stream.setAttribute('stroke',color);stream.setAttribute('d','M'+n(a)+' '+n(b)+' Q'+n(a*.34+c*.66)+' '+n(b+4)+' '+n(c)+' '+n(d));
+              }
+              particles.forEach((o,i)=>{
+                const f=(q*.0026+i*.13)%1;
+                o.style.display=i<(mode==='pour'?7:13)?'':'none';o.setAttribute('fill',color);o.setAttribute('opacity',n(1-f*.47));
+                o.setAttribute('cx',n(a+(c-a)*f+(mode==='spray'?Math.sin(i*8)*11*f:0)));
+                o.setAttribute('cy',n(b+(d-b)*f*f+(mode==='spray'?Math.cos(i*19)*9*f:0)));
+                o.setAttribute('r',n((mode==='feed'?1.5:1.75)*scale));
+              });
+            }
+          }
+          if(step===3&&coffee)dots(tx-3,ty+22,'#ddc5ad',9,.6);
+          if(step===3&&item.id==='drink_water'){
+            show(tool,false);set(target,27+(tx-27)*(1-e),ty+38*e,ts,-30*e);
+            direct=position(target,[33,56]);grip=true;
+          }
+          break;
+        }
+        case 'pages': {
+          grip=step<3;hold(tx,ty,ts,step===1?10*(1-e):0);
+          touch(tx-13,ty+17);
+          if(step===2){
+            page.style.display='';const [x,y]=l(tx,ty+17);
+            page.setAttribute('d','M'+n(x)+' '+n(y)+' q'+n(dir*13*(1-2*e))+' -15 '+n(dir*17*(1-2*e))+' -9 l0 12 q'+n(-dir*11*(1-2*e))+' -1 '+n(-dir*17*(1-2*e))+' -3Z');
+          }
+          break;
+        }
+        case 'photo':
+          hold(gx-14*e,gy+(step===0?0:34*e),gs,-8*e);
+          show(target,step===3);
+          if(step===2&&q>330&&q<480)dots(gx+3,gy+48,'#f4d18c',22,4);
+          if(step===3)hold(gx,gy,gs,0);
+          break;
+        case 'wipe':
+          hold(tx-25+(step===0?0:24+21*beat),ty+(item.id==='clean_shelf'?26:17)+5*Math.abs(beat),gs,10*beat);
+          if(step===1||step===2)dots(tx+11,ty+37,'#d7c6a5',15,1.5);
+          break;
+        case 'keys':
+          grip=step<3;touch(gx+(step===2?11*beat:0),gy+gs*.35+(step===2?4*Math.abs(beat):4));
+          if(step>=2)dots(tx,ty+ts*.55,['#a1c8b3','#e4bc82'],15,1.1);
+          break;
+        case 'ink':
+          hold(tx-9+18*e,ty+14+3*beat,gs,8+beat*11);
+          if(step>=1){
+            const [x,y]=l(tx-11,ty+18);
+            ink.style.display='';ink.setAttribute('d','M'+n(x)+' '+n(y)+' q'+n(dir*5)+' -6 '+n(dir*11)+' -1 t'+n(dir*13)+' 0 M'+n(x)+' '+n(y+6)+' l'+n(dir*23)+' -2 M'+n(x)+' '+n(y+10)+' l'+n(dir*17)+' 0');
+            ink.setAttribute('stroke-dashoffset',n(step===1?61-e*32:step===2?29-e*29:0));
+          }
+          break;
+        case 'turn':
+          hold(tx-13,ty+(item.id==='tune_guitar'?67:35),gs,step===2?18*beat:0);
+          if(step===2)dots(tx+6,ty+43,'#dec294',9);
+          break;
+        case 'fold':
+          hold(gx+(tx-gx)*e,gy+14+13*Math.sin(e*Math.PI),gs*(1-(step===1?.22*e:step>=2?.29:0)),step===1?36*e:step===2?-16*e:0);
+          if(item.id==='origami'){show(target,step>=2);if(step>=2)set(target,tx,ty,ts*(step===2?.35+.65*e:1));show(tool,step<=2&&!(step===2&&e>.72));}
+          if(item.id==='fold_laundry'&&step===3)hold(tx,ty+10,gs*.7,6);
+          break;
+        case 'dance':
+          grip=false;if(step>=1)dots(58,62,['#e4cb98','#b693b1','#b4c6a3'],22,1.5);break;
+        case 'punch':
+          hold(33+(step===2?34*(.5+.5*beat):0),37,gs,step===2?-12*beat:0);
+          set(target,tx,ty,ts,step===2?7*beat:0);
+          if(step===2&&beat>.55)dots(tx,ty+44,'#e6c574',14,3);break;
+        case 'ground':
+          grip=false;if(item.id==='meditate'&&step>=1)dots(gx,gy+23,'#d4c6b5',9,.56);
+          break;
+        case 'juggle':
+          [tool,...extras].forEach((o,i)=>{const a=(q*.0011+i/3)%1;
+            show(o,true);set(o,33+i*9+Math.sin(a*Math.PI*2)*16,(step===0?gy+2:step===3?gy+24+i*12:gy+35+Math.sin(a*Math.PI)*67),gs-i*4,120*a);
+          });
+          if(step>0)touch(35+8*beat,38);break;
+        case 'stack':
+          show(extras[0],step>=1);set(extras[0],tx,ty+22,ts*.90);
+          show(extras[1],step===3);set(extras[1],tx,ty+41,ts*.83);
+          hold(gx+(tx-gx)*e,gy+22+25*Math.sin(e*Math.PI)+step*7,gs,12*(1-e));
+          show(tool,step>0&&step<3);if(step===0)grip=false;break;
+        case 'puzzle':
+          hold(gx+(tx-gx+6)*e,gy+11+22*(1-e),gs,step===1?52*(1-e):0);
+          if(step===3)hold(tx+8,ty+14,gs*.81,0);break;
+        case 'radio':
+          hold(tx,ty,ts,0);touch(tx-11,ty+20+beat*2);
+          if(step>=2)dots(tx,ty+28,['#b1cebf','#e3c180'],17,1.15);break;
+        case 'record':
+          hold(gx+(tx-gx)*e,gy+20-13*e,gs,step===0?11*(1-e):0);
+          show(tool,step===0);
+          show(extras[0],step>0);set(extras[0],tx-6,ty+18,ts*.47,step>=2?q*.14:0,[50,78]);
+          if(step===1||step===2)touch(tx-13,ty+24);
+          break;
+        case 'sing':
+          hold(27,52+2*beat,gs,-16+beat*9);
+          if(step>=1&&step<3)dots(46,68,['#e9c987','#d99c99'],31,.9);break;
+        case 'look':
+          set(tool,gx,gy,gs,step<2?-10*e:0);
+          show(target,step>=2);if(step>=1)touch(gx-18,gy+54);break;
+        case 'rain':
+          show(target,false);hold(gx,gy+14*e,gs,step===1?14*(1-e):0);
+          if(step>=2)particles.forEach((o,i)=>{
+            const f=(q*.0011+i*.17)%1;
+            o.style.display='';o.setAttribute('cx',n(w*(.36+(i%7)*.043)));
+            o.setAttribute('cy',n(h*(.16+.33*f)));o.setAttribute('fill','#b1d0d5');
+            o.setAttribute('opacity',n(.45*(1-f)));o.setAttribute('r',n(1+(i%2)*.5));
+          });
+          break;
+        case 'fly':
+          show(extras[0],step===0);set(extras[0],tx,ty,ts);
+          show(tool,step>=1);hold(gx+12*e,gy+30+12*e,gs,-20*e);
+          if(step===3){grip=false;hold(44+111*e,53+39*Math.sin(e*Math.PI)-30*e,gs,12-35*Math.sin(e*Math.PI));}
+          break;
+        case 'sandwich': {
+          show(tool,false);grip=true;
+          const layers=['cheese','salami','toasttop'], offset=[8,13,18];
+          extras.forEach((o,i)=>{
+            const n=i+1, current=step===n, placed=step>=n;
+            show(o,placed);
+            set(o,tx-(current?31*(1-e):0),ty+offset[i]+(current?27*(1-e):0),ts, current?-11*(1-e):0);
+          });
+          if(step===0){show(tool,true);hold(tx-26*(1-e),ty+14*(1-e),gs,0);}
+          else direct=position(extras[step-1],[22,59]);
+          break;
+        }
+        case 'bite':
+          hold(step===0?tx:gx-15*e,step===0?gy+8:gy+61*e,step===2?gs*(1-e*.78):gs,17*e);
+          show(tool,step<3);if(step===2)dots(28,66,'#c59b67',8,2,true);break;
+        case 'sort':
+          hold(gx+(tx-gx)*e,gy+27*Math.sin(e*Math.PI)+12,gs,step===1?13*beat:0);
+          if(step===3)show(tool,false);break;
+        case 'pillow':
+          hold(gx+(tx-gx)*e,gy+14+Math.abs(beat)*17*(step===1?1:0),gs,7*beat);break;
+        case 'wave':
+          show(target,false);show(tool,false);grip=false;
+          if(step===1||step===2){touch(32+10*beat,49+5*Math.cos(q*.01));grip=true;}
+          if(step===2)dots(53,61,'#ecc997',12,1.3);
+          break;
+        case 'drum':
+          grip=step<3;hold(42,gy,gs,4*beat);show(extras[0],step>=1);
+          set(extras[0],37+5*beat,gy+33+Math.abs(beat)*13,31,20*beat);
+          if(step>=1)direct=position(extras[0],[60,47]);
+          if(step===2)dots(49,gy+31,'#dfba80',17,1.5);break;
+        case 'dream':
+          hold(gx+18,gy+13,gs);grip=false;if(step>=1)dots(gx+30,gy+43,['#d2bc9e','#bc9abb','#dcc693'],24,.65);break;
+        case 'celebrate':
+          hold(gx,gy+42*e,gs,-13*e);if(step>=1){show(tool,step===1);dots(51,58,['#cb7b81','#edc67c','#a0bd9b','#a8b7d2'],45,1.25,step>=2);}
+          if(step>=2){set(target,tx-(tx-34)*e,ty+39*e,ts);direct=position(target,[30,60]);grip=true;}
+          break;
+        case 'gift':
+          show(tool,step===3&&e<.83);
+          show(extras[0],step===1&&e<.93);set(extras[0],tx-31*(1-e),ty+17+33*(1-e),ts*.84);
+          show(extras[1],true);set(extras[1],tx-(step<2?21:21*(1-e)*(step===2?1:0)),ty+11+(step<2?31:step===2?31*(1-e):0),ts,step<2?-22:step===2?-22*(1-e):0);
+          show(extras[2],step===3&&e>=.65);set(extras[2],tx,ty,ts);
+          hold(tx-29*(1-e),ty+26+12*(1-e),gs,-17*(1-e));
+          if(step===0)grip=false;
+          if(step===1)direct=position(extras[0],[30,57]);if(step===2)direct=position(extras[1],[26,61]);
+          if(step===3&&e>.83)grip=false;
+          break;
+        case 'coins':
+          hold(gx+(tx-gx)*e,gy+48*Math.sin(e*Math.PI*.92)+9,gs,step===1?11*beat:0);
+          if(step===2&&e>.53){show(tool,e<.83);dots(tx,ty+21,'#dfb768',7,3.8,true);}
+          if(step===3)show(tool,false);break;
+      }
+      if(grip&&(!tool&&!direct))grip=false;
+      if(grip&&tool&&!direct&&tool.el.style.display==='none')grip=false;
+      if(grip){
+        const [rawX,rawY]=direct||position(tool,pointData[tool.name]?.g||[48,53]);
+        // The socket on the original sprite is the shoulder. The original paw is
+        // removed from its rest layer and moves with the prop's authored grip point.
+        const dx=rawX-px,dy=rawY-py,maxReach=63*scale, factor=Math.min(1,maxReach/Math.max(1,Math.hypot(dx,dy)));
+        const x=px+dx*factor,y=py+dy*factor;
+        sleeve.setAttribute('d','M'+n(px)+' '+n(py)+' Q'+n(px+dx*.49*factor-dir*3)+' '+n(py+dy*.39*factor+6*scale)+' '+n(x)+' '+n(y));
+        sleeve.setAttribute('stroke-width',n(8.5*scale));
+        paw.setAttribute('x',n(x-8*scale));paw.setAttribute('y',n(y-6.5*scale));paw.setAttribute('width',n(16*scale));paw.setAttribute('height',n(15*scale));
+        paw.setAttribute('transform','rotate('+n(clamp(dy*.65,-28,32)*dir)+' '+n(x)+' '+n(y)+')');
+      }
+      handLayer.style.display=grip?'':'none';
+      if(gripping!==grip||first){ctx.character(grip,dir);gripping=grip;first=false;}
+      token=requestAnimationFrame(frame);
+    }
+    return {
+      stage(n,caption){step=n;label.textContent=caption;start=performance.now();},
+      start(){start=performance.now();token=requestAnimationFrame(frame);},
+      stop(){stopped=true;cancelAnimationFrame(token);ctx.character(false,dir);svg.remove();under?.remove();},
+      inspect(){return {id:item.id,step,gripping,tool:tool?.el.getAttribute('transform'),target:target?.el.getAttribute('transform'),streams:stream.style.display!== 'none'};}
+    };
+  }
+  let active=null, activePromise=null, lastId="";
+  function ensureScene(stage){
+    let scene=stage.querySelector('#kudaActivityScene');
+    if(scene)return scene;
+    scene=document.createElement('div');scene.id='kudaActivityScene';scene.className='kuda-activity-scene';
+    scene.setAttribute('aria-hidden','true');stage.append(scene);return scene;
+  }
+  function run(id,ctx){
+    const item=activities.find(a=>a.id===id);
+    if(!item)return Promise.resolve(false);
+    if(activePromise)return activePromise.then(()=>run(id,ctx),()=>run(id,ctx));
+    active=lastId=id;
+    activePromise=Promise.resolve().then(async()=>{
+      let play;
+      const scene=ensureScene(ctx.stage), concert=id==='sing_along', steps=TASKS[id];
+      scene.className='kuda-activity-scene act-id-'+id;scene.dataset.step='waiting';
+      ctx.stage.classList.add('activity-running');
+      try{
+        if(concert)ctx.stage.classList.add('concert','concert-closed');
+        ctx.say(steps[0]);
+        ctx.show('walk','walk');
+        const spot=item.spot>=59?Math.min(item.spot,71):Math.max(27,Math.min(item.spot,43));
+        await wait((Number(ctx.go(spot))||0)+120);
+        play=drawStage(item,ctx,scene);
+        play.start();
+        if(concert)ctx.stage.classList.remove('concert-closed');
+        scene.classList.add('visible');
+        for(let i=0;i<steps.length;i++){
+          scene.dataset.step=String(i);
+          const pose=i===3?'idle':id==='dance_mirror'||id==='sing_along'?'dance':id==='meditate'?'sit':id==='yoga'&&i===2?'stretch':item.second;
+          ctx.show(pose,pose);play.stage(i,steps[i]);ctx.say(steps[i]);
+          await wait(concert?[1300,1450,9900,1750][i]:[1150,1230,1700,1800][i]);
+        }
+        if(concert){ctx.stage.classList.add('concert-closed');await wait(700);}
+        scene.classList.remove('visible');await wait(230);
+        return true;
+      }catch(error){
+        console.error('Kuda activity failed: '+id,error);
+        ctx.say('Не получилось запустить это занятие. Попробуй ещё раз.');
+        return false;
+      }finally{
+        play?.stop();
+        scene.replaceChildren();scene.classList.remove('visible');delete scene.dataset.step;
+        ctx.stage.classList.remove('activity-running','concert','concert-closed');
+        ctx.show('idle','idle');
+      }
+    }).finally(()=>{active=null;activePromise=null;});
     return activePromise;
   }
-  function random() {
-    const pool = activities.filter(a => a.id !== lastId);
-    return pool[Math.floor(Math.random() * pool.length)].id;
-  }
-  window.KudaActivities = { activities, run, random, get active(){ return active; } };
+  function random(){const pool=activities.filter(a=>a.id!==lastId);return pool[Math.floor(Math.random()*pool.length)].id;}
+  window.KudaActivities={activities,run,random,get active(){return active;}};
 })();

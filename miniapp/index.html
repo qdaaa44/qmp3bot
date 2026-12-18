@@ -225,278 +225,23 @@
   @keyframes vinyl-spin { to { transform:rotate(360deg); } }
   @media (max-width:380px) { .vinyl-player { width:clamp(96px,36%,145px); } }
 
-  /* Реальные предметные сценки: располагаются у Кьюды на полу/столе, не над головой. */
-  .kuda-activity-scene {
-    position:absolute; z-index:3; bottom:.35rem; width:78%; max-width:22rem;
-    aspect-ratio:320 / 170; height:auto; max-height:72%;
-    opacity:0; pointer-events:none; transform:translateY(7px);
-    transform-origin:bottom center; transition:opacity .28s ease, transform .32s cubic-bezier(.2,.8,.25,1);
-    display:flex; flex-direction:column; justify-content:flex-end; align-items:center;
-    filter:drop-shadow(0 5px 5px rgba(0,0,0,.30));
-  }
-  .kuda-activity-scene.visible { opacity:1; transform:translateY(0); }
-  .kuda-activity-art { position:absolute; inset:0; width:100%; height:100%; overflow:visible; }
-  /* Keep the actual room character visible; the SVG contains props only. */
-  .stage.activity-running .pet { opacity:1; }
-  .kuda-activity-scene.from-right .kuda-activity-art { transform:scaleX(-1); }
-  .kuda-activity-art .activity-reach { transform-box:fill-box; transform-origin:0% 50%; animation:kuda-reach 1.05s ease-in-out infinite; }
-  .kuda-activity-art .activity-hand { fill:#caa17e; stroke:#211918; stroke-width:2; }
-  /* Distinct hand choreography for each physical action. */
-  .kuda-activity-scene.act-water .activity-reach,
-  .kuda-activity-scene.act-spray .activity-reach,
-  .kuda-activity-scene.act-sprinkle .activity-reach { animation:reach-pour 1.2s ease-in-out infinite; }
-  .kuda-activity-scene.act-read .activity-reach,
-  .kuda-activity-scene.act-write .activity-reach,
-  .kuda-activity-scene.act-fold .activity-reach,
-  .kuda-activity-scene.act-place .activity-reach { animation:reach-precise 1.5s ease-in-out infinite; }
-  .kuda-activity-scene.act-wipe .activity-reach { animation:reach-sweep .85s ease-in-out infinite; }
-  .kuda-activity-scene.act-press .activity-reach,
-  .kuda-activity-scene.act-punch .activity-reach { animation:reach-tap .58s ease-in-out infinite; }
-  .kuda-activity-scene.act-toss .activity-reach,
-  .kuda-activity-scene.act-stack .activity-reach { animation:reach-throw 1.1s ease-in-out infinite; }
-  .kuda-activity-scene.act-tune .activity-reach,
-  .kuda-activity-scene.act-spin .activity-reach,
-  .kuda-activity-scene.act-stir .activity-reach { animation:reach-turn .9s ease-in-out infinite; }
-  .kuda-activity-scene.act-flash .activity-reach { animation:reach-tap 1.5s ease-in-out infinite; }
-  .kuda-activity-scene.act-bounce .activity-reach { animation:reach-bounce .6s ease-in-out infinite; }
-  .kuda-activity-scene.act-glow .activity-reach { animation:reach-still 1.5s ease-in-out infinite; }
-  .kuda-activity-scene.act-id-yoga .tool-motion,
-  .kuda-activity-scene.act-id-yoga .target-motion,
-  .kuda-activity-scene.act-id-watch_rain .tool-motion,
-  .kuda-activity-scene.act-id-watch_rain .target-motion,
-  .kuda-activity-scene.act-id-meditate .target-motion { animation:none!important; }
-  .kuda-activity-scene.act-id-look_stars .target-motion,
-  .kuda-activity-scene.act-id-daydream .tool-motion { animation:prop-glow 2.4s ease-in-out infinite; }
-  .kuda-activity-scene.act-id-yoga .activity-reach { animation:reach-stretch 2.2s ease-in-out infinite; }
-  @keyframes reach-pour { 0%,100%{transform:rotate(0)} 50%{transform:rotate(-7deg) translate(2px,-2px)} }
-  @keyframes reach-precise { 0%,100%{transform:translate(0,0)} 50%{transform:translate(2px,-3px)} }
-  @keyframes reach-sweep { 0%,100%{transform:translateX(-3px) rotate(-2deg)} 50%{transform:translateX(5px) rotate(3deg)} }
-  @keyframes reach-tap { 0%,100%{transform:translateY(0)} 45%{transform:translateY(5px)} }
-  @keyframes reach-throw { 0%,100%{transform:translate(0,0) rotate(0)} 45%{transform:translate(6px,-5px) rotate(5deg)} }
-  @keyframes reach-turn { 0%,100%{transform:rotate(-3deg)} 50%{transform:rotate(4deg)} }
-  @keyframes reach-bounce { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-5px)} }
-  @keyframes reach-still { 0%,100%{transform:translate(0,0)} 50%{transform:translate(1px,-1px)} }
-  @keyframes reach-stretch { 0%,100%{transform:translate(0,0) rotate(-3deg)} 50%{transform:translate(2px,-8px) rotate(4deg)} }
-  .kuda-activity-art .tool-motion,
-  .kuda-activity-art .target-motion { transform-box:fill-box; transform-origin:50% 80%; }
-  .kuda-activity-art .prop-shadow { fill:#090606; opacity:.38; filter:blur(3px); }
-  .kuda-activity-art .prop-stroke { stroke:#281b17; stroke-width:3; stroke-linejoin:round; stroke-linecap:round; }
-  .kuda-activity-caption {
-    position:absolute; top:-.95rem; left:50%; transform:translateX(-50%);
-    padding:.12rem .45rem; border-radius:99px; background:rgba(18,12,12,.76);
-    color:#f3dec8; font-size:.58rem; line-height:1.35; white-space:nowrap;
-    border:1px solid rgba(255,224,190,.18); text-shadow:0 1px 2px #000;
-  }
-  .kuda-task-progress {
-    position:absolute; top:-.22rem; left:50%; transform:translateX(-50%);
-    width:42%; height:3px; border-radius:9px; overflow:hidden;
-    background:rgba(20,14,12,.62); border:1px solid rgba(255,235,205,.22);
-  }
-  .kuda-task-progress span {
-    display:block; width:0; height:100%; border-radius:inherit;
-    background:linear-gradient(90deg,#9bbd91,#e8c879);
-    transition:width .35s ease;
-  }
-  .kuda-activity-scene.finished .kuda-task-progress span { background:#e8c879; }
-  .kuda-activity-scene.finished .kuda-activity-caption {
-    color:#fff0c8; border-color:rgba(232,200,121,.7);
-    background:rgba(38,28,17,.88);
-  }
-  /* The finished food/gift is revealed only after Kuda completes its making steps. */
-  .kuda-activity-scene.act-id-make_sandwich:not([data-step="3"]) .target-position,
-  .kuda-activity-scene.act-id-hide_surprise:not([data-step="3"]) .target-position {
-    opacity:0; transform:translateY(7px) scale(.88);
-  }
-  .kuda-activity-scene.act-id-make_sandwich[data-step="3"] .target-position,
-  .kuda-activity-scene.act-id-hide_surprise[data-step="3"] .target-position {
-    opacity:1; transform:translateY(0) scale(1);
-    transition:opacity .45s ease, transform .45s ease;
-  }
-  .kuda-activity-scene.completed .target-motion { animation:prop-glow .7s ease-in-out 2; }
-  .kuda-activity-art .prop-shadow { fill:#090606; opacity:.38; filter:blur(3px); }
-  .kuda-activity-art .prop-stroke { stroke:#281b17; stroke-width:3; stroke-linejoin:round; stroke-linecap:round; }
-  .kuda-activity-art .tool-position { pointer-events:none; }
-  .kuda-activity-art .tool-motion { transform-box:fill-box; transform-origin:50% 80%; }
-  .kuda-activity-art .kuda-arm { animation:kuda-reach 1.05s ease-in-out infinite; transform-box:fill-box; transform-origin:center; }
-  @keyframes kuda-reach { 0%,100%{transform:translate(0,0) rotate(-2deg)} 50%{transform:translate(-2px,-4px) rotate(3deg)} }
-  .kuda-activity-art .target-position { pointer-events:none; }
-  .kuda-activity-art .target-motion { transform-box:fill-box; transform-origin:50% 90%; }
-  .kuda-activity-scene.act-water .tool-motion { animation:prop-pour 1.25s ease-in-out infinite; }
-  .kuda-activity-scene.act-spray .tool-motion { animation:prop-spray .8s ease-in-out infinite; }
-  .kuda-activity-scene.act-read .target-motion { animation:page-flip 1.7s ease-in-out infinite; }
-  .kuda-activity-scene.act-stir .tool-motion { animation:prop-stir .65s linear infinite; }
-  .kuda-activity-scene.act-wipe .tool-motion { animation:prop-wipe .8s ease-in-out infinite; }
-  .kuda-activity-scene.act-press .tool-motion { animation:prop-press .65s ease-in-out infinite; }
-  .kuda-activity-scene.act-write .tool-motion { animation:prop-write .7s ease-in-out infinite; }
-  .kuda-activity-scene.act-strum .tool-motion { animation:prop-strum .5s ease-in-out infinite; }
-  .kuda-activity-scene.act-fold .tool-motion { animation:prop-fold 1.1s ease-in-out infinite; }
-  .kuda-activity-scene.act-spin .target-motion { animation:prop-spin 1.4s linear infinite; }
-  .kuda-activity-scene.act-stack .tool-motion { animation:prop-stack .9s ease-in-out infinite; }
-  .kuda-activity-scene.act-toss .tool-motion { animation:prop-toss 1.2s ease-in-out infinite; }
-  .kuda-activity-scene.act-bounce .tool-motion { animation:prop-bounce .6s ease-in-out infinite; }
-  .kuda-activity-scene.act-flash .tool-motion { animation:prop-flash 1.5s ease-in-out infinite; }
-  .kuda-activity-scene.act-tune .tool-motion { animation:prop-tune .8s ease-in-out infinite; }
-  .kuda-activity-scene.act-sweep .tool-motion { animation:prop-sweep .9s ease-in-out infinite; }
-  .kuda-activity-scene.act-glow .target-motion { animation:prop-glow 1.5s ease-in-out infinite; }
-  .kuda-activity-scene.act-sprinkle .tool-motion { animation:prop-spray .65s ease-in-out infinite; }
-  .kuda-activity-scene.act-punch .tool-motion { animation:prop-press .42s ease-in-out infinite; }
-  .kuda-activity-scene.act-place .tool-motion { animation:prop-stack .8s ease-in-out infinite; }
-  .kuda-activity-scene.act-glow .tool-motion { animation:none; }
-  .kuda-activity-scene.act-id-meditate .tool-motion { animation:smoke-drift 2.2s ease-out infinite; }
-  .kuda-activity-scene.act-id-watch_rain .target-motion { animation:rain-drift 1.4s ease-in-out infinite; }
-  /* Corrections: animate the object Kuda is actually manipulating, not its furniture/target. */
-  .kuda-activity-scene.act-read .tool-motion { animation:page-flip 1.7s ease-in-out infinite; }
-  .kuda-activity-scene.act-spin .tool-motion { animation:prop-spin 2.4s linear infinite; }
-  .kuda-activity-scene.act-spin .target-motion { animation:none; }
-  .kuda-activity-scene.act-stir .tool-motion { animation:prop-pour 1.1s ease-in-out infinite; }
-  .kuda-activity-scene.act-stir .target-motion { animation:prop-glow 1.8s ease-in-out infinite; }
-  .kuda-activity-scene.act-id-feed_fish .target-motion { animation:fishbowl-sway 2s ease-in-out infinite; }
-  .kuda-activity-scene.act-id-dance_mirror .tool-motion { animation:speaker-pulse .48s ease-in-out infinite; }
-  .kuda-activity-scene.act-id-window_greeting .tool-motion { animation:curtain-sway 1.8s ease-in-out infinite; }
-  .kuda-activity-scene.act-id-juggle .tool-motion { animation:prop-toss 1s ease-in-out infinite; }
-  .kuda-activity-scene.act-id-juggle .target-motion { animation:prop-bounce .8s ease-in-out .2s infinite; }
-  @keyframes fishbowl-sway { 0%,100%{transform:rotate(0)} 50%{transform:rotate(2deg)} }
-  @keyframes speaker-pulse { 0%,100%{transform:scale(1)} 50%{transform:scale(1.035,.97)} }
-  @keyframes curtain-sway { 0%,100%{transform:skewY(0)} 50%{transform:skewY(-3deg)} }
+  .kuda-activity-scene{position:absolute;inset:0;pointer-events:none;z-index:4;opacity:0;transition:opacity .22s ease}
+  .kuda-activity-scene.visible{opacity:1}
+  .kuda-activity-underlay{position:absolute;inset:0;width:100%;height:100%;z-index:1;pointer-events:none}
+  .kuda-activity-art{position:absolute;inset:0;width:100%;height:100%;overflow:hidden}
+  .kuda-activity-art .prop-stroke{stroke:#35251f;stroke-width:3;stroke-linejoin:round;stroke-linecap:round}
+  .kuda-activity-caption{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .pet.activity-grip img{animation:none;transform:none !important}
+  .pet.activity-grip img{filter:drop-shadow(0 3px 4px #0005)}
+  @media(prefers-reduced-motion:reduce){.kuda-activity-scene,.stage-curtain::before,.stage-curtain::after,.pet{transition-duration:.01ms!important}}
+  .stage-curtain {position:absolute;inset:0;z-index:8;pointer-events:none;visibility:hidden;overflow:hidden}
+  .stage-curtain::before,.stage-curtain::after {content:"";position:absolute;inset:0 50% 0 0;background:repeating-linear-gradient(90deg,#2c0714,#701e36 17%,#ac4355 31%,#470e21 52%);box-shadow:0 0 22px #190711;transform:translateX(-104%);transition:transform .65s cubic-bezier(.44,.07,.29,.98)}
+  .stage-curtain::after {inset:0 0 0 50%;transform:translateX(104%)}
+  .stage.concert .stage-curtain {visibility:visible}
+  .stage.concert.concert-closed .stage-curtain::before,.stage.concert.concert-closed .stage-curtain::after {transform:translateX(0)}
+  .stage.concert .pet {z-index:2}
+  .stage.concert::before {background:radial-gradient(ellipse at 38% 58%,#ffd1a133 0%,transparent 55%),linear-gradient(180deg,#27061766,#16041160)}
 
-  /* Per-activity physical feedback: droplets, pouring, dust, drawing, sound and completion. */
-  .kuda-activity-art [class^="fx-"] { vector-effect:non-scaling-stroke;stroke-linecap:round;stroke-linejoin:round; }
-  .kuda-activity-art .fx-flash,.kuda-activity-art .fx-mist,.kuda-activity-art .fx-spark { fill:#fff0b0;stroke:#fff0b0; }
-  .kuda-activity-art .fx-build,.kuda-activity-art .fx-snap,.kuda-activity-art .fx-ribbon { fill:none;stroke:#e4c27d;stroke-width:3; }
-
-  .kuda-activity-art .fx-water,.kuda-activity-art .fx-coffee{fill:none;stroke:#9ed7df;stroke-width:3.5;stroke-linecap:round;stroke-dasharray:3 5;opacity:0}
-  .kuda-activity-art .fx-coffee{stroke:#6b3b25;stroke-width:4;stroke-dasharray:none}
-  .kuda-activity-art .fx-steam{fill:none;stroke:#eee4d6;stroke-width:2.5;stroke-linecap:round;opacity:0}
-  .kuda-activity-art .fx-drops,.kuda-activity-art .fx-food,.kuda-activity-art .fx-dust,.kuda-activity-art .fx-confetti,.kuda-activity-art .fx-coins,.kuda-activity-art .fx-juggle{fill:#e7c77d;stroke:#e7c77d;stroke-width:2.5}
-  .kuda-activity-art .fx-ripple,.kuda-activity-art .fx-vibration,.kuda-activity-art .fx-flight,.kuda-activity-art .fx-notes,.kuda-activity-art .fx-stars,.kuda-activity-art .fx-radio,.kuda-activity-art .fx-sound,.kuda-activity-art .fx-wave,.kuda-activity-art .fx-breath{fill:none;stroke:#e8d7b8;stroke-width:2.5;stroke-linecap:round}
-  .kuda-activity-art .fx-drawing,.kuda-activity-art .fx-ink,.kuda-activity-art .fx-fold,.kuda-activity-art .fx-stack,.kuda-activity-art .fx-sort,.kuda-activity-art .fx-check,.kuda-activity-art .fx-snap,.kuda-activity-art .fx-clean-ring,.kuda-activity-art .fx-water-fill,.kuda-activity-art .fx-ribbon{fill:none;stroke:#e4c27d;stroke-width:3;stroke-linecap:round;stroke-dasharray:90;stroke-dashoffset:90}
-  .kuda-activity-scene.act-id-water_plants .fx-water{animation:fx-pour .9s linear infinite}
-  .kuda-activity-scene.act-id-water_plants .fx-drops,.kuda-activity-scene.act-id-water_cactus .fx-mist,.kuda-activity-scene.act-id-feed_fish .fx-food,.kuda-activity-scene.act-id-watch_rain .fx-rain,.kuda-activity-scene.act-id-eat_cookie .fx-crumbs{animation:fx-fall .7s linear infinite}
-  .kuda-activity-scene.act-id-water_plants .fx-leaf{fill:#83a96e;transform-box:fill-box;transform-origin:left center;animation:fx-leaf .9s ease-in-out infinite}
-  .kuda-activity-scene.act-id-make_coffee .fx-coffee{animation:fx-pour .85s ease-in-out infinite}
-  .kuda-activity-scene.act-id-make_coffee .fx-steam,.kuda-activity-scene.act-id-meditate .fx-steam{animation:steam-rise 1.6s ease-out infinite}
-  .kuda-activity-scene.act-id-feed_fish .fx-ripple{animation:fx-ripple .9s ease-out infinite}
-  .kuda-activity-scene.act-id-take_photo .fx-flash{fill:#fff3bd;opacity:0;animation:fx-flash .5s ease-out infinite}
-  .kuda-activity-scene.act-id-clean_shelf .fx-dust,.kuda-activity-scene.act-id-dust_turntable .fx-dust{animation:fx-dust 1s ease-out infinite}
-  .kuda-activity-scene.act-id-write_notes .fx-ink,.kuda-activity-scene.act-id-draw_doodle .fx-drawing,.kuda-activity-scene.act-id-build_tower .fx-build,.kuda-activity-scene.act-id-solve_puzzle .fx-snap,.kuda-activity-scene.act-id-fold_laundry .fx-fold,.kuda-activity-scene.act-id-origami .fx-fold,.kuda-activity-scene.act-id-make_sandwich .fx-stack,.kuda-activity-scene.act-id-drink_water .fx-water-fill,.kuda-activity-scene.act-id-sort_records .fx-sort,.kuda-activity-scene.act-id-make_playlist .fx-check,.kuda-activity-scene.act-id-hide_surprise .fx-ribbon{animation:fx-draw 1.5s ease-in-out infinite}
-  .kuda-activity-scene.act-id-make_beat .fx-equalizer{animation:fx-equalizer .55s ease-in-out infinite alternate}
-  .kuda-activity-scene.act-id-tune_guitar .fx-vibration,.kuda-activity-scene.act-id-check_speakers .fx-sound,.kuda-activity-scene.act-id-listen_radio .fx-radio,.kuda-activity-scene.act-id-sing_along .fx-notes,.kuda-activity-scene.act-id-little_parade .fx-music{animation:fx-wave .8s ease-in-out infinite}
-  .kuda-activity-scene.act-id-practice_dj .fx-vinyl,.kuda-activity-scene.act-id-polish_vinyl .fx-clean-ring{animation:prop-spin 1.6s linear infinite}
-  .kuda-activity-scene.act-id-yoga .fx-breath,.kuda-activity-scene.act-id-stretch_yawn .fx-yawn,.kuda-activity-scene.act-id-arrange_pillows .fx-fluff{animation:fx-breathe 2s ease-in-out infinite}
-  .kuda-activity-scene.act-id-juggle .fx-juggle{animation:fx-juggle .9s ease-in-out infinite}
-  .kuda-activity-scene.act-id-read_book .fx-page,.kuda-activity-scene.act-id-read_comic .fx-page{animation:fx-page 1.5s ease-in-out infinite}
-  .kuda-activity-scene.act-id-look_stars .fx-stars,.kuda-activity-scene.act-id-daydream .fx-thought,.kuda-activity-scene.act-id-dance_mirror .fx-sparkles,.kuda-activity-scene.act-id-fix_toy .fx-sparks,.kuda-activity-scene.act-id-celebrate .fx-confetti{animation:fx-sparkle 1s ease-in-out infinite}
-  .kuda-activity-scene.act-id-paper_plane .fx-flight{animation:fx-flight 1.5s ease-in-out infinite}
-  .kuda-activity-scene.act-id-count_coins .fx-coins{animation:fx-juggle 1s ease-in-out infinite}
-  .kuda-activity-scene.act-id-water_plants:not([data-step="2"]) .fx-water,.kuda-activity-scene.act-id-water_plants:not([data-step="2"]) .fx-drops,.kuda-activity-scene.act-id-make_coffee:not([data-step="2"]) .fx-coffee{opacity:0;animation-play-state:paused}
-  .kuda-activity-scene.act-id-make_coffee[data-step="3"] .fx-steam{opacity:1}
-  @keyframes fx-pour{0%{opacity:0;stroke-dashoffset:22}25%,100%{opacity:1;stroke-dashoffset:0}}
-  @keyframes fx-fall{0%{opacity:0;transform:translateY(-5px)}25%{opacity:1}100%{opacity:0;transform:translateY(12px)}}
-  @keyframes fx-leaf{0%,100%{transform:rotate(0)}50%{transform:rotate(9deg)}}
-  @keyframes fx-ripple{0%{opacity:0;transform:scale(.7)}50%{opacity:1}100%{opacity:0;transform:scale(1.25)}}
-  @keyframes fx-flash{0%,70%,100%{opacity:0}75%{opacity:1}}
-  @keyframes fx-dust{0%{opacity:.9;transform:translate(0,0)}100%{opacity:0;transform:translate(14px,-14px)}}
-  @keyframes fx-draw{to{stroke-dashoffset:0}}
-  @keyframes fx-equalizer{from{transform:scaleY(.5)}to{transform:scaleY(1.25)}}
-  @keyframes fx-wave{0%,100%{opacity:.25;transform:scale(.85)}50%{opacity:1;transform:scale(1.08)}}
-  @keyframes fx-breathe{0%,100%{opacity:.35;transform:scaleX(.9)}50%{opacity:.9;transform:scaleX(1.08)}}
-  @keyframes fx-juggle{0%,100%{transform:translateY(6px)}50%{transform:translateY(-9px)}}
-  @keyframes fx-page{0%,100%{transform:rotateY(0)}50%{transform:rotateY(30deg)}}
-  @keyframes fx-flight{0%{opacity:0;transform:translate(-10px,8px)}25%{opacity:1}100%{opacity:0;transform:translate(25px,-12px)}}
-/* Task-specific animated effects for the 45 activities. */
-  .kuda-activity-art [class^="fx-"], .kuda-activity-art [class*=" fx-"] { transform-box:fill-box; transform-origin:center; pointer-events:none; }
-  .kuda-activity-art .fx-water,.kuda-activity-art .fx-water-fill { fill:none;stroke:#9bd8e2;stroke-width:4;stroke-linecap:round;stroke-dasharray:5 5;animation:liquid-flow .55s linear infinite; }
-  .kuda-activity-art .fx-coffee { fill:none;stroke:#6f4128;stroke-width:5;stroke-linecap:round;animation:coffee-pour .7s ease-in-out infinite; }
-  .kuda-activity-art .fx-drops circle { fill:#a9dce6;animation:droplet-fall .8s ease-in infinite; }
-  .kuda-activity-art .fx-food circle { fill:#d7ad69;animation:food-fall .9s ease-in infinite; }
-  .kuda-activity-art .fx-mist circle { fill:#b9e5e7;animation:mist-pop 1s ease-out infinite; }
-  .kuda-activity-art .fx-steam { fill:none;stroke:#eee3d2;stroke-width:3;stroke-linecap:round;stroke-dasharray:4 4;animation:steam-rise 1.6s ease-out infinite; }
-  .kuda-activity-art .fx-ripple { fill:none;stroke:#b6e2e5;stroke-width:2;animation:ripple 1.1s ease-out infinite; }
-  .kuda-activity-art .fx-dust circle { fill:#d7c19e;animation:dust-clear 1.1s ease-out infinite; }
-  .kuda-activity-art .fx-ink,.kuda-activity-art .fx-drawing { fill:none;stroke:#8b5d91;stroke-width:3;stroke-linecap:round;stroke-dasharray:55;animation:draw-on 2s linear infinite; }
-  .kuda-activity-art .fx-build,.kuda-activity-art .fx-stack { fill:none;stroke:#e9c66e;stroke-width:3;stroke-linecap:round;animation:build-pop .8s ease-in-out infinite; }
-  .kuda-activity-art .fx-page { fill:none;stroke:#d8b98d;stroke-width:3;animation:page-flip 1.2s ease-in-out infinite; }
-  .kuda-activity-art .fx-flash { fill:#fff4c2;animation:camera-flash 2.8s steps(2,end) infinite; }
-  .kuda-activity-art .fx-vibration { fill:none;stroke:#e7c77a;stroke-width:3;stroke-linecap:round;animation:vibrate .35s ease-in-out infinite; }
-  .kuda-activity-art .fx-juggle circle { animation:ball-orbit 1.1s ease-in-out infinite; }
-  .kuda-activity-art .fx-juggle circle:nth-child(2) { animation-delay:-.36s; }
-  .kuda-activity-art .fx-juggle circle:nth-child(3) { animation-delay:-.72s; }
-  .kuda-activity-art .fx-confetti path,.kuda-activity-art .fx-music path,.kuda-activity-art .fx-notes path { fill:none;stroke:#e7c77a;stroke-width:3;stroke-linecap:round;animation:float-up 1.4s ease-out infinite; }
-  .kuda-activity-art .fx-stars path,.kuda-activity-art .fx-sparkles path,.kuda-activity-art .fx-sparks path { fill:none;stroke:#f0d47c;stroke-width:3;stroke-linecap:round;animation:sparkle 1.1s ease-in-out infinite; }
-  .kuda-activity-art .fx-wave,.kuda-activity-art .fx-radio path,.kuda-activity-art .fx-sound path { fill:none;stroke:#a9c8c7;stroke-width:3;stroke-linecap:round;animation:sound-wave 1s ease-out infinite; }
-  .kuda-activity-art .fx-flight { fill:none;stroke:#e5d7bd;stroke-width:2;stroke-dasharray:5 5;animation:flight-path 1.5s ease-in-out infinite; }
-  .kuda-activity-art .fx-fold,.kuda-activity-art .fx-snap,.kuda-activity-art .fx-check { fill:none;stroke:#91b68b;stroke-width:3;stroke-linecap:round;stroke-linejoin:round;animation:check-pop 1s ease-in-out infinite; }
-  .kuda-activity-art .fx-clean-ring { fill:none;stroke:#d8d1b9;stroke-width:3;stroke-dasharray:4 4;animation:clean-sweep 1.4s linear infinite; }
-  .kuda-activity-art .fx-coins circle { fill:#e8c66d;animation:coin-drop 1s ease-in-out infinite; }
-  .kuda-activity-art .fx-coins circle:nth-child(2) { animation-delay:.18s; }
-  .kuda-activity-art .fx-coins circle:nth-child(3) { animation-delay:.36s; }
-  .kuda-activity-art .fx-impact { fill:none;stroke:#f0d47c;stroke-width:3;stroke-linecap:round;animation:impact .42s ease-out infinite; }
-  .kuda-activity-art .fx-breath { fill:none;stroke:#b5c8ae;stroke-width:3;animation:breath 2s ease-in-out infinite; }
-  .kuda-activity-art .fx-thought circle { fill:#e8d9b6;animation:thought 2s ease-in-out infinite; }
-  .kuda-activity-art .fx-fluff { fill:none;stroke:#e6d3c8;stroke-width:4;animation:fluff 1.2s ease-in-out infinite; }
-  .kuda-activity-art .fx-ribbon { fill:none;stroke:#e4c47d;stroke-width:4;stroke-linecap:round;animation:ribbon-tie 1s ease-in-out infinite; }
-  .kuda-activity-scene.act-id-water_plants .fx-water,.kuda-activity-scene.act-id-water_plants .fx-drops,
-  .kuda-activity-scene.act-id-make_coffee .fx-coffee,.kuda-activity-scene.act-id-make_coffee .fx-steam,
-  .kuda-activity-scene.act-id-feed_fish .fx-food,.kuda-activity-scene.act-id-feed_fish .fx-ripple,
-  .kuda-activity-scene.act-id-water_cactus .fx-mist { opacity:0; }
-  .kuda-activity-scene.act-id-water_plants[data-step="2"] .fx-water,.kuda-activity-scene.act-id-water_plants[data-step="2"] .fx-drops,
-  .kuda-activity-scene.act-id-make_coffee[data-step="2"] .fx-coffee,
-  .kuda-activity-scene.act-id-feed_fish[data-step="2"] .fx-food,.kuda-activity-scene.act-id-feed_fish[data-step="2"] .fx-ripple,
-  .kuda-activity-scene.act-id-water_cactus[data-step="2"] .fx-mist,
-  .kuda-activity-scene.act-id-make_coffee[data-step="3"] .fx-steam { opacity:1; }
-  .kuda-activity-scene.act-id-water_plants[data-step="2"] .tool-motion,.kuda-activity-scene.act-id-make_coffee[data-step="2"] .tool-motion { animation:prop-pour .9s ease-in-out infinite; }
-  .kuda-activity-scene.act-id-clean_shelf[data-step="3"] .fx-dust,.kuda-activity-scene.act-id-dust_turntable[data-step="3"] .fx-dust { opacity:0; }
-  .kuda-activity-scene.act-id-draw_doodle[data-step="3"] .fx-drawing,.kuda-activity-scene.act-id-write_notes[data-step="3"] .fx-ink { stroke-dasharray:none;opacity:1; }
-  .kuda-activity-scene.act-id-make_sandwich[data-step="3"] .tool-motion,.kuda-activity-scene.act-id-hide_surprise[data-step="3"] .tool-motion { animation:check-pop .55s ease-out 1; }
-  .kuda-activity-art .water-drops { animation:water-drops .8s linear infinite; }
-  .kuda-activity-art .steam { animation:steam-rise 1.8s ease-out infinite; }
-  .kuda-activity-art .spark { animation:sparkle 1.2s ease-in-out infinite; transform-box:fill-box; transform-origin:center; }
-  @keyframes prop-pour { 0%,100%{transform:rotate(0)} 50%{transform:rotate(-24deg) translate(-2px,2px)} }
-  @keyframes prop-spray { 0%,100%{transform:rotate(0)} 50%{transform:rotate(-10deg) translateY(-2px)} }
-  @keyframes page-flip { 0%,100%{transform:rotateY(0)} 50%{transform:rotateY(35deg)} }
-  @keyframes prop-stir { to{transform:rotate(360deg)} }
-  @keyframes prop-wipe { 0%,100%{transform:translateX(-4px) rotate(-8deg)} 50%{transform:translateX(5px) rotate(8deg)} }
-  @keyframes prop-press { 0%,100%{transform:translateY(0)} 50%{transform:translateY(5px)} }
-  @keyframes prop-write { 0%,100%{transform:translate(0,0) rotate(-8deg)} 50%{transform:translate(5px,-3px) rotate(8deg)} }
-  @keyframes prop-strum { 0%,100%{transform:rotate(-8deg)} 50%{transform:rotate(8deg)} }
-  @keyframes prop-fold { 0%,100%{transform:rotate(0)} 50%{transform:rotate(-16deg) translateY(3px)} }
-  @keyframes prop-spin { to{transform:rotate(360deg)} }
-  @keyframes prop-stack { 0%,100%{transform:translateY(-8px)} 55%{transform:translateY(2px)} }
-  @keyframes prop-toss { 0%,100%{transform:translate(0,0) rotate(0)} 45%{transform:translate(12px,-20px) rotate(35deg)} }
-  @keyframes prop-bounce { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-10px)} }
-  @keyframes prop-flash { 0%,100%{filter:brightness(1)} 50%{filter:brightness(1.7)} }
-  @keyframes prop-tune { 0%,100%{transform:rotate(-3deg)} 50%{transform:rotate(3deg)} }
-  @keyframes prop-sweep { 0%,100%{transform:translateX(-7px) rotate(-10deg)} 50%{transform:translateX(7px) rotate(10deg)} }
-  @keyframes prop-glow { 0%,100%{filter:brightness(1)} 50%{filter:brightness(1.4)} }
-  @keyframes water-drops { 0%{opacity:0;transform:translateY(-2px)} 25%{opacity:1} 100%{opacity:0;transform:translateY(15px)} }
-  @keyframes steam-rise { 0%{opacity:0;transform:translateY(7px)} 30%{opacity:.8} 100%{opacity:0;transform:translateY(-12px)} }
-  @keyframes sparkle { 0%,100%{opacity:.2;transform:scale(.6)} 50%{opacity:1;transform:scale(1.2)} }
-  @keyframes liquid-flow { to{stroke-dashoffset:-20} }
-  @keyframes coffee-pour { 0%,100%{opacity:.15;stroke-dasharray:2 8} 35%,75%{opacity:1;stroke-dasharray:none} }
-  @keyframes droplet-fall { 0%{opacity:0;transform:translateY(-5px)} 25%{opacity:1} 100%{opacity:0;transform:translateY(12px)} }
-  @keyframes food-fall { 0%{opacity:0;transform:translateY(-9px)} 30%{opacity:1} 100%{opacity:0;transform:translateY(15px)} }
-  @keyframes mist-pop { 0%{opacity:0;transform:scale(.5)} 35%{opacity:.9} 100%{opacity:0;transform:scale(1.7) translateY(-4px)} }
-  @keyframes ripple { 0%{opacity:.8;transform:scale(.6)} 100%{opacity:0;transform:scale(1.5)} }
-  @keyframes dust-clear { 0%{opacity:.8;transform:translate(0,0)} 100%{opacity:0;transform:translate(10px,-10px)} }
-  @keyframes draw-on { 0%{stroke-dashoffset:55;opacity:.4} 100%{stroke-dashoffset:0;opacity:1} }
-  @keyframes build-pop { 0%,100%{transform:translateY(-3px)} 55%{transform:translateY(3px)} }
-  @keyframes camera-flash { 0%,88%,100%{opacity:0} 90%,93%{opacity:1} }
-  @keyframes vibrate { 0%,100%{transform:translateX(0)} 50%{transform:translateX(2px)} }
-  @keyframes ball-orbit { 0%,100%{transform:translateY(8px)} 50%{transform:translateY(-15px)} }
-  @keyframes float-up { 0%{opacity:0;transform:translateY(5px)} 35%{opacity:1} 100%{opacity:0;transform:translateY(-12px)} }
-  @keyframes sound-wave { 0%{opacity:.2;transform:scale(.8)} 50%{opacity:1} 100%{opacity:.2;transform:scale(1.15)} }
-  @keyframes flight-path { to{stroke-dashoffset:-30} }
-  @keyframes check-pop { 0%,100%{opacity:.4;transform:scale(.9)} 50%{opacity:1;transform:scale(1.08)} }
-  @keyframes clean-sweep { to{stroke-dashoffset:-32;transform:rotate(360deg)} }
-  @keyframes coin-drop { 0%,100%{transform:translateY(-5px);opacity:.4} 55%{transform:translateY(5px);opacity:1} }
-  @keyframes impact { 0%,100%{opacity:0;transform:scale(.7)} 40%{opacity:1;transform:scale(1.1)} }
-  @keyframes breath { 0%,100%{opacity:.25;transform:scale(.9)} 50%{opacity:1;transform:scale(1.12)} }
-  @keyframes thought { 0%,100%{opacity:.3;transform:translateY(3px)} 50%{opacity:1;transform:translateY(-3px)} }
-  @keyframes fluff { 0%,100%{opacity:.3;transform:scaleX(.9)} 50%{opacity:1;transform:scaleX(1.12)} }
-  @keyframes ribbon-tie { 0%,100%{transform:rotate(-5deg)} 50%{transform:rotate(8deg)} }
-    @keyframes smoke-drift { 0%,100%{transform:translateY(0);opacity:.85} 50%{transform:translateY(-4px);opacity:.45} }
-  @keyframes rain-drift { 0%,100%{transform:translateY(0)} 50%{transform:translateY(3px)} }
-  @media(max-width:380px){.kuda-activity-scene{width:62%;height:52%}.kuda-activity-caption{font-size:.52rem}}
   @media(prefers-reduced-motion:reduce){.kuda-activity-art *,.kuda-activity-scene{animation:none!important;transition-duration:.001ms!important}}
 
 
@@ -508,6 +253,7 @@
   <h1>Кьюда</h1>
   <p class="sub">Q.mp3. Говорю про музыку и веду в меню бота.</p>
   <div class="stage" id="stage" aria-label="Комната Кьюды">
+    <div class="stage-curtain" aria-hidden="true"></div>
     <div class="room-label" id="roomLabel">КОМНАТА КЬЮДЫ · НОЧЬ</div>
     <div class="vinyl-player" id="vinylPlayer" aria-hidden="true">
       <img src="pet/qmp3_vinyl_turntable_transparent.png" alt="">
@@ -528,7 +274,7 @@
     <button class="send" type="submit" aria-label="Отправить">→</button>
   </form>
 </main>
-<script src="activities.js?v=45-scenes-v10"></script>
+<script src="activities.js?v=choreography-3"></script>
 <script>
 const MENU = [
   ["Скачать музыку", "YouTube → MP3", "Пришли ссылку на YouTube в чат Q.mp3 — подготовлю MP3. Сам я ссылку отсюда не качаю."],
@@ -560,6 +306,7 @@ const line = document.getElementById("line");
 const menu = document.getElementById("menu");
 const ROOM_SPOTS = { bed: 16, rug: 48, window: 51, paint: 43, desk: 76, vinyl: 42 };
 let x = ROOM_SPOTS.desk, face = 1, hold = 0, busy = false;
+let activitySide=0, renderedPose="idle", walkFrames=null;
 const STORE_KEY = "qmp3-kuda-v1";
 let saved = {};
 try { saved = JSON.parse(localStorage.getItem(STORE_KEY) || "{}"); } catch (e) {}
@@ -593,6 +340,7 @@ MENU.forEach((item, index) => {
     hold = Date.now() + 12000; interactionHold = Date.now() + 1800;
     bondUp(1); haptic("light");
     line.textContent = item[2];
+    if (busy || ambientRun) return;
     show("happy", "eat");
     clearTimeout(actionTimer);
     actionTimer = setTimeout(() => show("idle", "idle"), 1800);
@@ -638,7 +386,7 @@ function syncRoom() {
 }
 lampBtn.onclick = () => { roomLamp = !roomLamp; if (roomLamp) roomMoon = false; syncRoom(); persist(); haptic("light"); line.textContent = roomLamp ? "Кьюда щёлкает лампой. Вот теперь уютно." : "Кьюда выключает настольную лампу."; };
 windowBtn.onclick = () => { roomMoon = !roomMoon; if (roomMoon) roomLamp = false; syncRoom(); persist(); haptic("light"); line.textContent = roomMoon ? "За окном ночь. Кьюда смотрит на луну." : "Лунный свет больше не заливает комнату."; };
-recordBtn.onclick = () => { recordPlaying = !recordPlaying; syncRoom(); haptic("light"); line.textContent = recordPlaying ? "Кьюда ставит пластинку. Комната наполняется воображаемым битом." : "Кьюда останавливает проигрыватель."; if (recordPlaying) { show("happy", "eat"); clearTimeout(actionTimer); actionTimer = setTimeout(() => show("idle", "idle"), 2200); } };
+recordBtn.onclick = () => { recordPlaying = !recordPlaying; syncRoom(); haptic("light"); line.textContent = recordPlaying ? "Кьюда ставит пластинку. Комната наполняется воображаемым битом." : "Кьюда останавливает проигрыватель."; if (recordPlaying && !busy && !ambientRun) { show("happy", "eat"); clearTimeout(actionTimer); actionTimer = setTimeout(() => show("idle", "idle"), 2200); } };
 syncRoom();
 updateRoomTime();
 setInterval(updateRoomTime, 60 * 1000);
@@ -647,7 +395,7 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden) upda
 function pick(list) { return list[Math.floor(Math.random() * list.length)]; }
 function say(text) { if (Date.now() > hold && !busy) line.textContent = text; }
 function petReaction() {
-  if (busy) return;
+  if (busy || ambientRun) return;
   const wasSleeping = pet.classList.contains("sleep");
   bondUp(2); hold = Date.now() + 6500; interactionHold = Date.now() + 1900; haptic("medium");
   pet.classList.add("loved");
@@ -670,7 +418,7 @@ pet.addEventListener("keydown", (event) => {
   if (event.key === "Enter" || event.key === " ") { event.preventDefault(); petReaction(); }
 });
 document.getElementById("stage").addEventListener("click", (event) => {
-  if (event.target.closest("#pet") || busy) return;
+  if (event.target.closest("#pet") || busy || ambientRun) return;
   const rect = event.currentTarget.getBoundingClientRect();
   const destination = Math.max(12, Math.min(88, ((event.clientX - rect.left) / rect.width) * 100));
   if (Math.abs(destination - x) < 5) return;
@@ -681,12 +429,17 @@ document.getElementById("stage").addEventListener("click", (event) => {
   actionTimer = setTimeout(() => show("idle", "idle"), 1700);
 });
 function show(pose, beat) {
-  const spritePose = poseFile[pose] || "idle";
-  const motion = beatAlias[beat] || beat;
-  sprite.src = "pet/" + spritePose + ".png";
-  pet.className = "pet " + motion + (pose === "sleep" ? " at-bed" : (x >= 67 ? " at-desk" : ""));
-  pet.style.setProperty("--face", face);
-  pet.style.left = x + "%";
+  renderedPose=poseFile[pose]||"idle";
+  const motion=beatAlias[beat]||beat;
+  pet.className="pet "+motion+(pose==="sleep"?" at-bed":(x>=67?" at-desk":""))+(activitySide?" activity-grip":"");
+  pet.style.setProperty("--face",face);pet.style.left=x+"%";
+  clearInterval(walkFrames);walkFrames=null;
+  if(activitySide) return;
+  sprite.src="pet/"+renderedPose+".png";
+  if(pose==="walk"&&!matchMedia("(prefers-reduced-motion: reduce)").matches){
+    let alternate=false;
+    walkFrames=setInterval(()=>{alternate=!alternate;sprite.src=alternate?"pet/walk-alt.webp":"pet/walk.png";},210);
+  }
 }
 function go(dest) {
   dest = Math.max(12, Math.min(88, dest));
@@ -794,6 +547,12 @@ async function playKudaActivity(id) {
   return window.KudaActivities.run(id, {
     stage: roomStage,
     sprite,
+    pet,
+    character: (enabled, side) => {
+      activitySide=enabled?side:0;
+      pet.classList.toggle("activity-grip",enabled);
+      sprite.src=enabled?"pet/activity-body-"+(side<0?"left":"right")+".webp":"pet/"+renderedPose+".png";
+    },
     show,
     go,
     say: (message) => { line.textContent = message; }
@@ -808,20 +567,24 @@ const ACTION_ACTIVITY = {
 function activityFromCommand(command) {
   command = command.toLocaleLowerCase("ru-RU").replace(/ё/g, "е");
   if (!window.KudaActivities) return null;
+  const exact = window.KudaActivities.activities.find(a =>
+    a.id === command || a.id.replace(/_/g," ") === command ||
+    a.title.toLocaleLowerCase("ru-RU").replace(/ё/g,"е") === command);
+  if (exact) return exact.id;
   const aliases = [
-    [/полей|поливай|цветы/, "water_plants"], [/почитай|читай|прочитай|книгу|книжку/, "read_book"],
+    [/кактус/, "water_cactus"], [/полей|поливай|цветы/, "water_plants"], [/комикс/, "read_comic"], [/почитай|читай|прочитай|книгу|книжку/, "read_book"],
     [/свари кофе|сделай кофе|кофе/, "make_coffee"], [/сфотографируй|сделай фото|фото комнаты/, "take_photo"],
     [/убери полку|протри полку|уберись|уберись в комнате|наведи порядок|сделай уборку|приберись|убери комнату/, "clean_shelf"], [/поиграй|приставк|видеоигр/, "play_game"],
     [/запиши идею|записывай/, "write_notes"], [/собери бит|сделай бит/, "make_beat"],
-    [/гитар/, "tune_guitar"], [/кактус/, "water_cactus"], [/рыбок|рыб/, "feed_fish"],
+    [/гитар/, "tune_guitar"], [/рыбок|рыб/, "feed_fish"],
     [/разбери вещи|сложи вещи/, "fold_laundry"], [/потанцуй|танцуй/, "dance_mirror"],
-    [/потренируйся|бокс/, "shadow_boxing"], [/йог|медитац/, "yoga"],
+    [/потренируйся|бокс/, "shadow_boxing"], [/медитир|медитац/, "meditate"], [/йог|растяжку/, "yoga"],
     [/жонглир/, "juggle"], [/кубик|башню/, "build_tower"], [/пазл/, "solve_puzzle"],
-    [/каракули|порисуй/, "draw_doodle"], [/комикс/, "read_comic"],
-    [/радио/, "listen_radio"], [/диджей|dj-сет/, "practice_dj"], [/подпевай|спой/, "sing_along"],
+    [/каракули/, "draw_doodle"],
+    [/радио/, "listen_radio"], [/диджей|dj-сет/, "practice_dj"], [/подпевай|спой|^пой$|выступи|концерт/, "sing_along"],
     [/звезд|созвезд/, "look_stars"], [/дожд/, "watch_rain"], [/самолетик|самолётик/, "paper_plane"],
     [/оригами|бумажную фигур/, "origami"], [/бутерброд|перекус/, "make_sandwich"],
-    [/попей|воды/, "drink_water"], [/печень/, "eat_cookie"], [/зевай|потянись/, "stretch_yawn"],
+    [/попей|напейся|пей воду|стакан воды/, "drink_water"], [/печень/, "eat_cookie"], [/зевай|потянись/, "stretch_yawn"],
     [/почисти пластинк/, "polish_vinyl"], [/разложи пластинк/, "sort_records"],
     [/проверь колонки|звук проверь/, "check_speakers"], [/плейлист/, "make_playlist"],
     [/почини игрушк/, "fix_toy"], [/подушки|заправь кровать/, "arrange_pillows"],
@@ -833,52 +596,74 @@ function activityFromCommand(command) {
   return window.KudaActivities.activities.find(a => command.includes(a.title.toLocaleLowerCase("ru-RU").replace(/ё/g,"е")) || command.includes(a.id.replace(/_/g," ")))?.id || null;
 }
 function activitiesFromCommand(command) {
+  const clean = command.replace(/ё/g,"е");
+  const whole = window.KudaActivities?.activities.find(a =>
+    a.id===clean || a.title.toLocaleLowerCase("ru-RU").replace(/ё/g,"е")===clean);
+  if(whole)return [whole.id];
   const parts = command.split(/\s+(?:и|затем|потом|а потом)\s+/).map(part => part.trim()).filter(Boolean);
   const ids = parts.map(activityFromCommand).filter(Boolean);
   return [...new Set(ids)];
 }
 
 async function live() {
-  await wait(800);
+  await wait(3500);
   while (true) {
     while (busy || Date.now() < interactionHold) await wait(300);
+    ambientRun = ambientOnce();
+    try { await ambientRun; } catch (e) { console.error(e); await wait(1000); }
+    finally { ambientRun=null; }
+  }
+}
+async function ambientOnce(){
     const hour = moscowHourAndTime().hour;
     const night = hour >= 23 || hour < 7;
     const roll = Math.random();
     if (Date.now() - lastTouch > 15 * 60 * 1000 && roll < 0.08) {
       say(pick(["Ты там как? Я пока присмотрю за студией.", "Если будет новый бит — зови.", "Тут тихо. Даже колонки скучают."]));
-      await wait(6500); continue;
+      await wait(6500); return;
     }
     if (night) {
-      await sleepInBed(12000); await wait(2400); continue;
+      await sleepInBed(12000); await wait(2400); return;
     }
-    if (roll < 0.16) { await paintPicture(); await wait(1800); continue; }
-    if (roll < 0.25) { await listenToVinyl(); await wait(2200); continue; }
+    if (roll < 0.16) { await paintPicture(); await wait(1800); return; }
+    if (roll < 0.25) { await listenToVinyl(); await wait(2200); return; }
     if (roll < 0.30) {
-      await sleepInBed(5500); await wait(1600); continue;
+      await sleepInBed(5500); await wait(1600); return;
     }
     if (roll < 0.82 && window.KudaActivities) {
       await playKudaActivity(window.KudaActivities.random());
-      await wait(1200); continue;
+      await wait(1200); return;
     }
     if (roll < 0.91) {
       show("walk", "walk"); const travel = go(ROOM_SPOTS.window); say("Кьюда подошёл к окну и разглядывает, что там снаружи."); await wait(travel + 120);
       show("peek", "peek"); await wait(1900);
       show("look", "look"); say("Кажется, там кто-то прошёл…"); await wait(2400);
-      show("idle", "idle"); await wait(1800); continue;
+      show("idle", "idle"); await wait(1800); return;
     }
     if (roll < 0.97) {
       show("walk", "walk"); const travel = go(ROOM_SPOTS.rug); await wait(travel + 120);
       show("sway", "sway"); say("Кьюда тихонько качается в такт музыке."); await wait(4400);
-      show("idle", "idle"); await wait(1400); continue;
+      show("idle", "idle"); await wait(1400); return;
     }
     show("excited", "excited"); say("Кьюда вдруг оживился. Похоже, ему пришла идея для нового бита."); await wait(900);
     show("idle", "idle"); await wait(3400);
-  }
 }
 
+let requestQueue = Promise.resolve(), ambientRun = null;
+function queueCommand(text) {
+  if (!text) return;
+  interactionHold = Date.now()+60000;
+  requestQueue = requestQueue.catch(console.error).then(async()=>{
+    busy = true;
+    try {
+      if(ambientRun) await ambientRun.catch(console.error);
+      clearTimeout(actionTimer);
+      await talk(text);
+    } finally { busy = false; }
+  });
+}
 async function talk(text) {
-  if (!text || busy) return;
+  if (!text) return;
   const command = text.trim().toLocaleLowerCase("ru-RU").replace(/[.!?,;:]+$/g, "");
   if (/^(поспи|спи|ложись|иди спать|вздремни)$/.test(command)) {
     busy = true; hold = Date.now() + 15000; interactionHold = hold;
@@ -934,7 +719,7 @@ document.getElementById("form").onsubmit = (event) => {
   const input = document.getElementById("text");
   const text = input.value.trim();
   input.value = "";
-  talk(text);
+  queueCommand(text);
 };
 // Возвращаем Кьюду к последнему разговору после повторного открытия Mini App.
 if (history.length) line.textContent = "С возвращением. Продолжим с того места?";
