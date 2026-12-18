@@ -136,7 +136,7 @@
     const tool = icons[item.tool] || icons.book;
     const target = icons[item.target] || icons.paper;
     const EFFECTS = {
-      water_plants:'<path class="fx-water" d="M205 94Q207 105 212 119"/><g class="fx-drops"><circle cx="207" cy="104" r="2.5"/><circle cx="212" cy="111" r="2"/><circle cx="216" cy="118" r="2.5"/></g>',
+      water_plants:'<path class="fx-water" d="M207 79Q205 101 216 123"/><g class="fx-drops"><circle cx="207" cy="93" r="2.5"/><circle cx="212" cy="106" r="2"/><circle cx="216" cy="118" r="2.5"/></g>',
       make_coffee:'<path class="fx-coffee" d="M209 104Q214 112 214 126"/><path class="fx-steam" d="M208 118q-5-7 0-13m8 13q-5-7 0-13m8 13q-5-7 0-13"/>',
       water_cactus:'<g class="fx-mist"><circle cx="204" cy="92" r="2"/><circle cx="213" cy="98" r="2.5"/><circle cx="221" cy="92" r="2"/></g>',
       feed_fish:'<g class="fx-food"><circle cx="213" cy="90" r="2.5"/><circle cx="220" cy="99" r="2"/><circle cx="226" cy="107" r="2.5"/><circle cx="232" cy="115" r="2"/></g><path class="fx-ripple" d="M205 137q14-7 28 0m-23 5q9-4 18 0"/>',
@@ -184,11 +184,27 @@
     };
     const extra = EFFECTS[item.id] || '<path class="fx-spark" d="M220 50l4-8m0 13l8 2"/>';
     // The real room sprite stays visible; this overlay contains only props and a reaching arm.
-    const arm = '<g class="activity-reach"><path d="M105 132Q126 119 145 112T171 105" fill="none" stroke="#211918" stroke-width="13" stroke-linecap="round"/><path d="M105 129Q126 116 145 109T171 102" fill="none" stroke="#b99575" stroke-width="7" stroke-linecap="round"/><ellipse class="activity-hand" cx="177" cy="103" rx="8" ry="6"/></g>';
+    // Grip points are defined in each prop's own 0..100 SVG space.
+    // The hand is transformed into the scene's coordinates so it actually meets the held object.
+    const GRIPS = {
+      wateringcan:[43,18], book:[52,60], kettle:[12,48], camera:[78,54], cloth:[45,45],
+      controller:[48,55], pen:[28,70], drumpad:[45,45], guitar:[78,18], sprayer:[55,20],
+      fishfood:[50,28], shirt:[45,50], speaker:[47,35], glove:[48,58], waterbottle:[50,25],
+      ball:[48,48], blocks:[48,66], puzzlepiece:[50,50], crayon:[50,50], bookmark:[30,30],
+      radio:[45,50], vinyl:[48,50], microphone:[50,18], telescope:[50,45], umbrella:[50,45],
+      paperplane:[50,50], paper:[50,50], bread:[50,62], bottle:[50,25], cookie:[50,50],
+      cleaningbrush:[50,50], recordcrate:[50,55], pencil:[28,70], screwdriver:[25,65],
+      pillow:[50,45], duster:[50,40], curtain:[50,50], drum:[50,45], incense:[50,25],
+      cloudlamp:[50,50], confetti:[50,35], ribbon:[50,50], coins:[50,45]
+    };
+    const grip = GRIPS[item.tool] || [50,50];
+    const handX = Math.round(130 + grip[0] * .78);
+    const handY = Math.round(65 + grip[1] * .78);
+    const arm = '<g class="activity-reach"><path d="M148 132Q151 118 ' + (handX-7) + ' ' + (handY+6) + 'T' + handX + ' ' + handY + '" fill="none" stroke="#211918" stroke-width="13" stroke-linecap="round"/><path d="M148 129Q151 115 ' + (handX-7) + ' ' + (handY+3) + 'T' + handX + ' ' + (handY-3) + '" fill="none" stroke="#b99575" stroke-width="7" stroke-linecap="round"/><ellipse class="activity-hand" cx="' + handX + '" cy="' + handY + '" rx="8" ry="6"/></g>';
     return '<svg class="kuda-activity-art" viewBox="0 0 320 170" role="img" aria-label="' + item.title + '">'+
       '<ellipse class="prop-shadow" cx="222" cy="158" rx="92" ry="7"/>'+
       '<g class="target-position" transform="translate(180 91) scale(.78)"><g class="target-motion">'+target+'</g></g>'+
-      '<g class="tool-position" transform="translate(130 65) scale(.78)"><g class="tool-motion">'+tool+'</g></g>'+extra+'</svg>';
+      '<g class="tool-position" transform="translate(130 65) scale(.78)"><g class="tool-motion">'+tool+'</g></g>'+extra+arm+'</svg>';
   }
   const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
   // Each activity is a small task with a beginning, visible work stages and a finished result.
