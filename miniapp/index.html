@@ -287,6 +287,22 @@
     color:#f3dec8; font-size:.58rem; line-height:1.35; white-space:nowrap;
     border:1px solid rgba(255,224,190,.18); text-shadow:0 1px 2px #000;
   }
+  .kuda-task-progress {
+    position:absolute; top:-.22rem; left:50%; transform:translateX(-50%);
+    width:42%; height:3px; border-radius:9px; overflow:hidden;
+    background:rgba(20,14,12,.62); border:1px solid rgba(255,235,205,.22);
+  }
+  .kuda-task-progress span {
+    display:block; width:0; height:100%; border-radius:inherit;
+    background:linear-gradient(90deg,#9bbd91,#e8c879);
+    transition:width .35s ease;
+  }
+  .kuda-activity-scene.finished .kuda-task-progress span { background:#e8c879; }
+  .kuda-activity-scene.finished .kuda-activity-caption {
+    color:#fff0c8; border-color:rgba(232,200,121,.7);
+    background:rgba(38,28,17,.88);
+  }
+  .kuda-activity-scene.completed .target-motion { animation:prop-glow .7s ease-in-out 2; }
   .kuda-activity-art .prop-shadow { fill:#090606; opacity:.38; filter:blur(3px); }
   .kuda-activity-art .prop-stroke { stroke:#281b17; stroke-width:3; stroke-linejoin:round; stroke-linecap:round; }
   .kuda-activity-art .tool-position { pointer-events:none; }
