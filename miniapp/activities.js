@@ -277,7 +277,7 @@
     }
     const ground=layer('ground'), work=layer('work'), fx=layer('fx'), handLayer=layer('hand');
     const worktable=table?create('table',ground):null;
-    const under=mode==='ground'&&(item.id==='yoga'||item.id==='meditate')?element('svg',stage,{class:'kuda-activity-underlay','aria-hidden':'true'}):null;
+    const under=mode==='ground'&&(item.id==='yoga'||item.id==='meditate')?element('svg',ctx.stage,{class:'kuda-activity-underlay','aria-hidden':'true'}):null;
     const target=create(targetName,under||ground), tool=create(toolName,work);
     const extras=[];
     const extra=name=>{const o=create(name,work);extras.push(o);return o;};
