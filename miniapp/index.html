@@ -52,6 +52,35 @@
     transform: translateX(-50%); transition: left 1.6s cubic-bezier(.22,.72,.18,1), bottom .5s ease;
     transform-origin: center bottom; will-change: left, transform;
   }
+  /* The room can still scroll. Only a touch that starts on Kuda is captured. */
+  .pet {touch-action:none;-webkit-touch-callout:none;cursor:grab}
+  .pet .lift-rig {display:none;position:absolute;left:0;bottom:0;width:100%;height:auto;overflow:visible;pointer-events:none;filter:drop-shadow(0 6px 5px #0005)}
+  .pet.is-carried,.pet.is-descending {z-index:7;cursor:grabbing}
+  .pet.is-carried {transition:none!important}
+  .pet.is-descending {transition:left 0s,bottom var(--kuda-drop-time,260ms) cubic-bezier(.45,.06,.92,.82)}
+  .pet.is-carried #sprite,.pet.is-descending #sprite,.pet.is-delighted #sprite {visibility:hidden}
+  .pet.is-carried .lift-rig,.pet.is-descending .lift-rig,.pet.is-delighted .lift-rig {display:block}
+  .pet .lift-held,.pet .lift-joy {display:none}
+  .pet.is-carried .lift-held,.pet.is-descending .lift-held,.pet.is-delighted .lift-joy {display:block}
+  .pet.is-carried::after,.pet.is-descending::after {display:none}
+  .pet.is-carried .lift-rig {transform-origin:50% 33%;animation:kuda-wriggle .48s ease-in-out infinite}
+  .lift-arm {transform-box:view-box}
+  .lift-arm--left {transform-origin:223px 354px}
+  .lift-arm--right {transform-origin:326px 349px}
+  .pet.is-carried .lift-arm--left {animation:kuda-flail-left .33s ease-in-out infinite}
+  .pet.is-carried .lift-arm--right {animation:kuda-flail-right .37s ease-in-out -.13s infinite}
+  .pet.is-delighted .lift-rig {transform-origin:50% 95%;animation:kuda-land-happy .68s cubic-bezier(.18,.67,.39,1) both}
+  .pet .lift-heart {display:none;position:absolute;color:#ef8c94;font-size:1.04rem;left:73%;top:20%;pointer-events:none;filter:drop-shadow(0 1px 3px #3f151bcc)}
+  .pet.is-delighted .lift-heart {display:block;animation:kuda-heart-rise .88s ease-out both}
+  @keyframes kuda-wriggle {0%,100%{transform:rotate(-4deg)}50%{transform:rotate(4deg) translateY(2px)}}
+  @keyframes kuda-flail-left {0%,100%{transform:rotate(-35deg)}55%{transform:rotate(32deg)}}
+  @keyframes kuda-flail-right {0%,100%{transform:rotate(31deg)}55%{transform:rotate(-42deg)}}
+  @keyframes kuda-land-happy {0%{transform:scale(1.09,.92)}28%{transform:translateY(-8px) scale(.98,1.04)}57%{transform:translateY(0)}77%{transform:translateY(-2px)}100%{transform:none}}
+  @keyframes kuda-heart-rise {0%{opacity:0;transform:translateY(1px) scale(.5)}24%{opacity:1}78%{opacity:.9}100%{opacity:0;transform:translate(6px,-27px) scale(1.07)}}
+  @media(prefers-reduced-motion:reduce){
+    .pet.is-carried .lift-rig,.pet.is-carried .lift-arm,.pet.is-delighted .lift-rig,.pet.is-delighted .lift-heart {animation:none!important}
+    .pet.is-descending {transition:none!important}
+  }
   /* Кьюда спит только на кровати слева в комнате. */
   .pet.at-bed { bottom: .15rem; width: 9.5rem; height: 10.8rem; }
   .pet.at-desk { bottom: .25rem; }
@@ -260,7 +289,39 @@
       <span class="vinyl-disc"></span>
     </div>
     <div class="art-scene" id="artScene" aria-hidden="true"><div class="easel-wood"></div><div class="canvas-board"><img class="canvas-art-image" alt="Рисунок Кьюды" src="data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%201206%201178%22%3E%3Cdefs%3E%3CradialGradient%20id%3D%22y%22%3E%3Cstop%20stop-color%3D%22%23ffd33c%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%23eeb21c%22%2F%3E%3C%2FradialGradient%3E%3C%2Fdefs%3E%3Cg%20font-family%3D%22Comic%20Sans%20MS%2C%20Trebuchet%20MS%2C%20sans-serif%22%20font-weight%3D%22700%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cg%20font-size%3D%22170%22%3E%3Ctext%20x%3D%22105%22%20y%3D%22160%22%20fill%3D%22%23df101b%22%20stroke%3D%22%23df101b%22%20stroke-width%3D%228%22%3E%D0%9A%3C%2Ftext%3E%3Ctext%20x%3D%22270%22%20y%3D%22160%22%20fill%3D%22%23a5f2e7%22%20stroke%3D%22%23a5f2e7%22%20stroke-width%3D%227%22%3E%D1%8C%3C%2Ftext%3E%3Ctext%20x%3D%22385%22%20y%3D%22160%22%20fill%3D%22%23b9f500%22%20stroke%3D%22%23b9f500%22%20stroke-width%3D%227%22%3E%D1%8E%3C%2Ftext%3E%3Ctext%20x%3D%22525%22%20y%3D%22150%22%20fill%3D%22%23f3a916%22%20stroke%3D%22%23f3a916%22%20stroke-width%3D%228%22%3E%D0%B4%3C%2Ftext%3E%3Ctext%20x%3D%22650%22%20y%3D%22160%22%20fill%3D%22%232453e9%22%20stroke%3D%22%232453e9%22%20stroke-width%3D%228%22%3E%D0%B0%3C%2Ftext%3E%3C%2Fg%3E%3Cpath%20d%3D%22M600%201000%20C470%20950%20180%20730%20180%20480%20C180%20250%20380%20160%20600%20270%20C820%20160%201020%20250%201020%20480%20C1020%20730%20730%20950%20600%201000Z%22%20fill%3D%22url(%23y)%22%20stroke%3D%22%23eab31d%22%20stroke-width%3D%2210%22%2F%3E%3Cg%20fill%3D%22%23090508%22%3E%3Cellipse%20cx%3D%22430%22%20cy%3D%22410%22%20rx%3D%2270%22%20ry%3D%2276%22%2F%3E%3Cellipse%20cx%3D%22780%22%20cy%3D%22410%22%20rx%3D%2262%22%20ry%3D%2272%22%2F%3E%3Cellipse%20cx%3D%22430%22%20cy%3D%22590%22%20rx%3D%2266%22%20ry%3D%2265%22%2F%3E%3Cellipse%20cx%3D%22780%22%20cy%3D%22590%22%20rx%3D%2258%22%20ry%3D%2264%22%2F%3E%3C%2Fg%3E%3Cpath%20d%3D%22M300%20700%20C385%20880%20810%20890%20900%20700%22%20fill%3D%22none%22%20stroke%3D%22%23090508%22%20stroke-width%3D%2248%22%2F%3E%3Cg%20fill%3D%22none%22%20stroke%3D%22%23df101b%22%20stroke-width%3D%2228%22%3E%3Ccircle%20cx%3D%2280%22%20cy%3D%221030%22%20r%3D%2220%22%20fill%3D%22%23df101b%22%2F%3E%3Cpath%20d%3D%22M140%201020l42%2048m-42%200l42-48M60%201110l100%200m-90-14v28m22-28v28m22-28v28m22-28v28m22-28v28%22%2F%3E%3C%2Fg%3E%3Ctext%20x%3D%22775%22%20y%3D%221140%22%20font-size%3D%22130%22%20fill%3D%22%23a4f3e8%22%20stroke%3D%22%23a4f3e8%22%20stroke-width%3D%225%22%3EHELLO%3C%2Ftext%3E%3C%2Fg%3E%3C%2Fsvg%3E"></div><div class="brush-tip"></div><div class="art-caption">НОВАЯ РАБОТА</div></div>
-    <div class="pet idle" id="pet" style="left:72%" role="button" tabindex="0" aria-label="Погладить Кьюду"><img id="sprite" alt="Кьюда" draggable="false" src="pet/idle.png"></div>
+    <div class="pet idle" id="pet" style="left:72%" role="button" tabindex="0" aria-label="Погладить Кьюду; перетащи, чтобы поднять"><img id="sprite" alt="Кьюда" draggable="false" src="pet/idle.png">
+      <svg class="lift-rig" viewBox="0 0 512 512" aria-hidden="true">
+        <defs>
+          <mask id="carry-clear-paws" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512">
+            <rect width="512" height="512" fill="white"/>
+            <path fill="black" d="M233 383q8-11 30-13 18 2 24 11 13-9 33-10 18 2 20 18 0 17-11 24-19 9-41-5-19 13-36 6-21-5-19-31Z"/>
+          </mask>
+          <clipPath id="carry-angry-eyes"><path d="M182 194q12-25 43-25 23-5 41 10 21-19 46-21 26 1 36 21l3 25q-12 22-41 24-21 1-42-10-19 16-45 19-30-2-41-21Z"/></clipPath>
+        </defs>
+        <g class="lift-held">
+          <path d="M237 381q16-10 31-10 14 2 20 11 14-10 31-11 16 2 20 16l-3 15-10 11q-15 6-38-6-21 12-36 6l-13-6Z" fill="#33201d"/>
+          <image href="pet/idle.png" width="512" height="512" mask="url(#carry-clear-paws)"/>
+          <image href="pet/angry.png" width="512" height="512" clip-path="url(#carry-angry-eyes)"/>
+          <g class="lift-arm lift-arm--left">
+            <path d="M223 354q-22 8-38 10-17-2-29-24" fill="none" stroke="#1b1515" stroke-width="31" stroke-linecap="round"/>
+            <path d="M223 354q-24 13-37 10-17-2-29-24" fill="none" stroke="#483027" stroke-width="23" stroke-linecap="round"/>
+            <path d="m174 356 12-12" stroke="#883c2b" stroke-width="9" stroke-linecap="round"/>
+            <image href="pet/activity-paw-left.webp" x="132" y="310" width="47" height="43"/>
+          </g>
+          <g class="lift-arm lift-arm--right">
+            <path d="M326 349q23 10 39 9 19-6 28-28" fill="none" stroke="#1b1515" stroke-width="31" stroke-linecap="round"/>
+            <path d="M326 349q23 10 39 9 19-6 28-28" fill="none" stroke="#483027" stroke-width="23" stroke-linecap="round"/>
+            <path d="m375 350 13 10" stroke="#883c2b" stroke-width="9" stroke-linecap="round"/>
+            <image href="pet/activity-paw-right.webp" x="375" y="299" width="47" height="43"/>
+          </g>
+        </g>
+        <g class="lift-joy">
+          <image href="pet/idle.png" width="512" height="512"/>
+          <path d="M207 204q10-14 22-5m65-5q10-15 22-6" fill="none" stroke="#ead1a0" stroke-width="5" stroke-linecap="round"/>
+          <path d="m203 232 11 1m111-16 10-4" stroke="#d89272" stroke-width="7" stroke-linecap="round" opacity=".8"/>
+        </g>
+      </svg><span class="lift-heart" aria-hidden="true">♥</span>
+    </div>
   </div>
   <div class="room-tools" aria-label="Управление комнатой">
     <button type="button" id="lampBtn" aria-pressed="false">Лампа<small>Тёплый свет</small></button>
@@ -274,7 +335,7 @@
     <button class="send" type="submit" aria-label="Отправить">→</button>
   </form>
 </main>
-<script src="activities.js?v=choreography-4"></script>
+<script src="activities.js?v=choreography-5"></script>
 <script>
 const MENU = [
   ["Скачать музыку", "YouTube → MP3", "Пришли ссылку на YouTube в чат Q.mp3 — подготовлю MP3. Сам я ссылку отсюда не качаю."],
@@ -340,7 +401,7 @@ MENU.forEach((item, index) => {
     hold = Date.now() + 12000; interactionHold = Date.now() + 1800;
     bondUp(1); haptic("light");
     line.textContent = item[2];
-    if (busy || ambientRun) return;
+    if (busy || ambientRun || liftPhase) return;
     show("happy", "eat");
     clearTimeout(actionTimer);
     actionTimer = setTimeout(() => show("idle", "idle"), 1800);
@@ -413,12 +474,128 @@ function petReaction() {
     else show("idle", "idle");
   }, 1900);
 }
-pet.addEventListener("click", (event) => { event.stopPropagation(); petReaction(); });
+// A short tap is still a stroke; moving or holding the pointer lifts Kuda.
+const reducedLift = matchMedia("(prefers-reduced-motion: reduce)");
+const clampLift = (value,min,max) => Math.min(max,Math.max(min,value));
+let gesture = null, liftPhase = "", liftDone = null, suppressPetClickUntil = 0;
+const floorPx = () => parseFloat(getComputedStyle(document.documentElement).fontSize)*.25;
+function dragTo(g,clientX,clientY) {
+  const box=roomStage.getBoundingClientRect(),width=roomStage.clientWidth;
+  if(!width)return;
+  const edge=Math.min(width/2,pet.offsetWidth*.39+5);
+  const desired=clientX-box.left-roomStage.clientLeft+g.grabX;
+  const px=clampLift(desired,edge,width-edge);
+  const floor=floorPx();
+  const maxY=Math.max(floor+10,roomStage.clientHeight-Math.min(pet.offsetWidth,pet.offsetHeight)-8);
+  const bottom=clampLift(g.bottom+g.pointerY-clientY+16,floor+10,maxY);
+  x=100*px/width;
+  pet.style.left=x+"%";
+  pet.style.bottom=bottom+"px";
+  g.latestBottom=bottom;
+}
+function startLift(g,clientX,clientY) {
+  if(gesture!==g || g.lifted || busy)return;
+  g.lifted=true;
+  clearTimeout(g.timer);
+  clearTimeout(actionTimer);
+  clearInterval(walkFrames);walkFrames=null;
+  liftPhase="carried";
+  let release;
+  liftDone=new Promise(resolve=>{release=resolve;});
+  g.release=release;
+  // A hand takes priority over an automatic activity, never over a queued command.
+  ambientController?.abort();
+  interactionHold=Date.now()+3200;
+  pet.className="pet is-carried";
+  pet.style.removeProperty("transition-duration");
+  pet.setAttribute("aria-label","Кьюда сердится, пока его держат");
+  dragTo(g,clientX,clientY);
+  line.textContent="Эй! Поставь меня обратно!";
+  haptic("medium");
+}
+function finishLift(g, celebrate) {
+  if(gesture!==g)return;
+  gesture=null;
+  clearTimeout(g.timer);
+  if(g.restoreSwipes){try{tg.enableVerticalSwipes();}catch{}}
+  if(pet.hasPointerCapture?.(g.id))pet.releasePointerCapture(g.id);
+  if(!g.lifted)return;
+  suppressPetClickUntil=performance.now()+650;
+  liftPhase="descending";
+  const duration=reducedLift.matches||document.hidden?0:Math.round(clampLift(190+Math.sqrt(Math.max(0,g.latestBottom-floorPx()))*11,190,370));
+  pet.style.setProperty("--kuda-drop-time",duration+"ms");
+  pet.className="pet is-descending";
+  // Commit the lifted position before starting the drop, even on a quick flick.
+  void pet.offsetHeight;
+  pet.style.bottom=floorPx()+"px";
+  const land=()=>{
+    pet.style.removeProperty("bottom");
+    pet.style.removeProperty("--kuda-drop-time");
+    pet.setAttribute("aria-label","Погладить Кьюду; перетащи, чтобы поднять");
+    interactionHold=Date.now()+2400;
+    hold=Date.now()+4400;
+    lastTouch=Date.now();
+    const ready=()=>{
+      liftPhase="";
+      show("idle","idle");
+      g.release();
+      liftDone=null;
+    };
+    if(!celebrate){line.textContent="Кьюда снова на полу.";ready();return;}
+    liftPhase="delighted";
+    pet.className="pet is-delighted";
+    line.textContent="Уф! На полу гораздо лучше.";
+    haptic("light");
+    setTimeout(ready,reducedLift.matches?520:920);
+  };
+  if(duration)setTimeout(land,duration);else land();
+}
+pet.addEventListener("pointerdown",event=>{
+  if(!event.isPrimary||event.button!==0||busy||gesture||liftPhase)return;
+  const body=pet.getBoundingClientRect(), box=roomStage.getBoundingClientRect();
+  const g={id:event.pointerId,pointerX:event.clientX,pointerY:event.clientY,
+    grabX:body.left+body.width/2-event.clientX,
+    bottom:box.bottom-roomStage.clientTop-body.bottom,lifted:false};
+  gesture=g;
+  pet.setPointerCapture?.(g.id);
+  if(event.pointerType!=="mouse"){
+    try {
+      if(tg?.isVerticalSwipesEnabled===true && tg.isVersionAtLeast?.("7.7") &&
+         typeof tg.disableVerticalSwipes==="function" && typeof tg.enableVerticalSwipes==="function"){
+        tg.disableVerticalSwipes();
+        g.restoreSwipes=true;
+      }
+    }catch{}
+    g.timer=setTimeout(()=>startLift(g,event.clientX,event.clientY),280);
+  }
+});
+pet.addEventListener("pointermove",event=>{
+  const g=gesture;
+  if(!g||g.id!==event.pointerId)return;
+  if(!g.lifted&&Math.hypot(event.clientX-g.pointerX,event.clientY-g.pointerY)>=9)startLift(g,event.clientX,event.clientY);
+  if(g.lifted)dragTo(g,event.clientX,event.clientY);
+});
+pet.addEventListener("pointerup",event=>{
+  const g=gesture;if(!g||g.id!==event.pointerId)return;
+  if(g.lifted){dragTo(g,event.clientX,event.clientY);event.preventDefault();}
+  finishLift(g,true);
+});
+for (const name of ["pointercancel","lostpointercapture"])pet.addEventListener(name,event=>{
+  if(gesture?.id===event.pointerId)finishLift(gesture,false);
+});
+document.addEventListener("visibilitychange",()=>{
+  if(document.hidden&&gesture)finishLift(gesture,false);
+});
+pet.addEventListener("contextmenu",event=>event.preventDefault());
+pet.addEventListener("click", event => {
+  event.stopPropagation();
+  if(!liftPhase&&performance.now()>=suppressPetClickUntil)petReaction();
+});
 pet.addEventListener("keydown", (event) => {
   if (event.key === "Enter" || event.key === " ") { event.preventDefault(); petReaction(); }
 });
 document.getElementById("stage").addEventListener("click", (event) => {
-  if (event.target.closest("#pet") || busy || ambientRun) return;
+  if (event.target.closest("#pet") || busy || ambientRun || liftPhase) return;
   const rect = event.currentTarget.getBoundingClientRect();
   const destination = Math.max(12, Math.min(88, ((event.clientX - rect.left) / rect.width) * 100));
   if (Math.abs(destination - x) < 5) return;
@@ -429,6 +606,7 @@ document.getElementById("stage").addEventListener("click", (event) => {
   actionTimer = setTimeout(() => show("idle", "idle"), 1700);
 });
 function show(pose, beat) {
+  if(liftPhase)return;
   renderedPose=poseFile[pose]||"idle";
   const motion=beatAlias[beat]||beat;
   pet.className="pet "+motion+(pose==="sleep"?" at-bed":(x>=67?" at-desk":""))+(activitySide?" activity-grip":"");
@@ -442,6 +620,7 @@ function show(pose, beat) {
   }
 }
 function go(dest) {
+  if(liftPhase)return 0;
   dest = Math.max(12, Math.min(88, dest));
   face = dest < x ? -1 : 1;
   const distance = Math.abs(dest - x);
@@ -453,20 +632,28 @@ function go(dest) {
   if (vinylCarrying) placeVinyl(x - 13, true);
   return travelMs;
 }
-function wait(ms) { return new Promise((resolve) => setTimeout(resolve, ms)); }
+function wait(ms, signal) {
+  if(!signal)return new Promise(resolve=>setTimeout(resolve,ms));
+  return new Promise((resolve,reject)=>{
+    const cancel=()=>{clearTimeout(timer);reject(signal.reason);};
+    if(signal.aborted){reject(signal.reason);return;}
+    const timer=setTimeout(()=>{signal.removeEventListener("abort",cancel);resolve();},ms);
+    signal.addEventListener("abort",cancel,{once:true});
+  });
+}
 
-async function sleepInBed(duration = 12000) {
+async function sleepInBed(duration = 12000, signal) {
   // Даже если Кьюда задремал днём, он сначала идёт именно к кровати.
   if (Math.abs(x - ROOM_SPOTS.bed) > 3) {
-    show("walk", "walk"); const travel = go(ROOM_SPOTS.bed); await wait(travel + 100);
+    show("walk", "walk"); const travel = go(ROOM_SPOTS.bed); await wait(travel + 100,signal);
   }
   show("sleep", "sleep");
   say(pick(SELF.nap));
-  await wait(duration);
+  await wait(duration,signal);
   show("stretch", "stretch");
   say(pick(SELF.stretch));
-  await wait(1350);
-  show("walk", "walk"); const travel = go(ROOM_SPOTS.rug); await wait(travel + 100);
+  await wait(1350,signal);
+  show("walk", "walk"); const travel = go(ROOM_SPOTS.rug); await wait(travel + 100,signal);
   show("idle", "idle");
 }
 
@@ -476,60 +663,60 @@ const ARTWORKS = [
   { name: "LOVE YOU", src: "pet/kuda-heart.jpg" }
 ];
 let nextArtworkIndex = 0;
-async function paintPicture() {
+async function paintPicture(signal) {
   const artwork = ARTWORKS[nextArtworkIndex % ARTWORKS.length];
   nextArtworkIndex = (nextArtworkIndex + 1) % ARTWORKS.length;
   canvasArtImage.src = artwork.src;
 
-  show("walk", "walk"); const travel = go(ROOM_SPOTS.paint); line.textContent = "Кьюда решил заняться искусством. Сейчас будет шедевр."; await wait(travel + 120);
+  show("walk", "walk"); const travel = go(ROOM_SPOTS.paint); line.textContent = "Кьюда решил заняться искусством. Сейчас будет шедевр."; await wait(travel + 120,signal);
   show("idle", "paint"); roomStage.classList.remove("painting-scene"); void roomStage.offsetWidth; roomStage.classList.add("painting-scene");
-  line.textContent = `Кьюда рисует: ${artwork.name}…`; await wait(7200);
-  roomStage.classList.remove("painting-scene"); show("excited", "excited"); line.textContent = `Готово! Кьюда закончил рисунок: ${artwork.name}.`; await wait(1100);
-  show("idle", "idle"); await wait(1800);
+  line.textContent = `Кьюда рисует: ${artwork.name}…`; await wait(7200,signal);
+  roomStage.classList.remove("painting-scene"); show("excited", "excited"); line.textContent = `Готово! Кьюда закончил рисунок: ${artwork.name}.`; await wait(1100,signal);
+  show("idle", "idle"); await wait(1800,signal);
 }
 
 
-async function listenToVinyl() {
+async function listenToVinyl(signal) {
   // Кьюда идёт к музыкальному уголку и забирает настоящий PNG-проигрыватель.
   vinylPlayer.classList.remove("active", "playing", "carrying");
   placeVinyl(ROOM_SPOTS.vinyl, false);
   show("walk", "walk");
   const toPlayer = go(ROOM_SPOTS.vinyl);
   say("Кьюда заметил проигрыватель. Сейчас перенесёт его поближе…");
-  await wait(toPlayer + 250);
+  await wait(toPlayer + 250,signal);
 
   vinylPlayer.classList.add("active");
-  await wait(420);
+  await wait(420,signal);
   vinylCarrying = true;
   placeVinyl(x - 13, true);
   show("happy", "eat");
   say("Подхватил проигрыватель. Осторожно несёт его на свободное место.");
-  await wait(650);
+  await wait(650,signal);
 
   show("walk", "walk");
   const toFloor = go(ROOM_SPOTS.rug);
-  await wait(toFloor + 250);
+  await wait(toFloor + 250,signal);
   vinylCarrying = false;
   placeVinyl(ROOM_SPOTS.rug, false);
   vinylPlayer.classList.remove("carrying");
-  await wait(520);
+  await wait(520,signal);
 
   // После установки Кьюда отходит вправо, чтобы не перекрывать проигрыватель.
   show("walk", "walk");
   const stepAside = go(68);
   say("Поставил пластинку и отходит в сторону. Теперь всё видно.");
-  await wait(stepAside + 180);
+  await wait(stepAside + 180,signal);
 
   vinylPlayer.classList.add("playing");
   recordPlaying = true;
   syncRoom();
   show("sway", "sway");
   say(pick(["Пластинка пошла… Вот это тёплый звук.", "Кьюда устроился рядом и слушает любимый винил.", "Игла опустилась. Теперь можно просто ловить грув."]));
-  await wait(7600);
+  await wait(7600,signal);
 
   show("dance", "dance");
   say("Кьюда тихонько кивает и пританцовывает под музыку.");
-  await wait(3200);
+  await wait(3200,signal);
 
   vinylPlayer.classList.remove("playing", "active");
   recordPlaying = false;
@@ -537,20 +724,22 @@ async function listenToVinyl() {
   show("walk", "walk");
   const back = go(ROOM_SPOTS.desk);
   say("Снял пластинку, убрал проигрыватель и возвращается к делам.");
-  await wait(back + 180);
+  await wait(back + 180,signal);
   placeVinyl(ROOM_SPOTS.vinyl, false);
   show("idle", "idle");
 }
 
-async function playKudaActivity(id) {
+async function playKudaActivity(id, signal) {
   if (!window.KudaActivities) return false;
   return window.KudaActivities.run(id, {
     stage: roomStage,
+    signal,
     sprite,
     pet,
     character: (enabled, side) => {
       activitySide=enabled?side:0;
       pet.classList.toggle("activity-grip",enabled);
+      if(liftPhase)return;
       sprite.src=enabled?"pet/activity-body-"+(side<0?"left":"right")+".webp":"pet/"+renderedPose+".png";
     },
     show,
@@ -608,52 +797,66 @@ function activitiesFromCommand(command) {
 async function live() {
   await wait(3500);
   while (true) {
-    while (busy || Date.now() < interactionHold) await wait(300);
-    ambientRun = ambientOnce();
-    try { await ambientRun; } catch (e) { console.error(e); await wait(1000); }
-    finally { ambientRun=null; }
+    while (busy || gesture || liftPhase || Date.now() < interactionHold) await wait(300);
+    const controller=new AbortController();
+    ambientController=controller;
+    ambientRun=ambientOnce(controller.signal);
+    try { await ambientRun; }
+    catch (e) { if(e?.name!=="AbortError"){console.error(e);await wait(1000);} }
+    finally {
+      if(controller.signal.aborted){
+        roomStage.classList.remove("painting-scene");
+        if(vinylPlayer.classList.contains("active")){
+          vinylPlayer.classList.remove("active","playing","carrying");
+          vinylCarrying=false;recordPlaying=false;
+          placeVinyl(ROOM_SPOTS.vinyl,false);syncRoom();
+        }
+      }
+      ambientRun=null;ambientController=null;
+    }
   }
 }
-async function ambientOnce(){
+async function ambientOnce(signal){
     const hour = moscowHourAndTime().hour;
     const night = hour >= 23 || hour < 7;
     const roll = Math.random();
     if (Date.now() - lastTouch > 15 * 60 * 1000 && roll < 0.08) {
       say(pick(["Ты там как? Я пока присмотрю за студией.", "Если будет новый бит — зови.", "Тут тихо. Даже колонки скучают."]));
-      await wait(6500); return;
+      await wait(6500,signal); return;
     }
     if (night) {
-      await sleepInBed(12000); await wait(2400); return;
+      await sleepInBed(12000,signal); await wait(2400,signal); return;
     }
-    if (roll < 0.16) { await paintPicture(); await wait(1800); return; }
-    if (roll < 0.25) { await listenToVinyl(); await wait(2200); return; }
+    if (roll < 0.16) { await paintPicture(signal); await wait(1800,signal); return; }
+    if (roll < 0.25) { await listenToVinyl(signal); await wait(2200,signal); return; }
     if (roll < 0.30) {
-      await sleepInBed(5500); await wait(1600); return;
+      await sleepInBed(5500,signal); await wait(1600,signal); return;
     }
     if (roll < 0.82 && window.KudaActivities) {
-      await playKudaActivity(window.KudaActivities.random());
-      await wait(1200); return;
+      await playKudaActivity(window.KudaActivities.random(),signal);
+      await wait(1200,signal); return;
     }
     if (roll < 0.91) {
-      show("walk", "walk"); const travel = go(ROOM_SPOTS.window); say("Кьюда подошёл к окну и разглядывает, что там снаружи."); await wait(travel + 120);
-      show("peek", "peek"); await wait(1900);
-      show("look", "look"); say("Кажется, там кто-то прошёл…"); await wait(2400);
-      show("idle", "idle"); await wait(1800); return;
+      show("walk", "walk"); const travel = go(ROOM_SPOTS.window); say("Кьюда подошёл к окну и разглядывает, что там снаружи."); await wait(travel + 120,signal);
+      show("peek", "peek"); await wait(1900,signal);
+      show("look", "look"); say("Кажется, там кто-то прошёл…"); await wait(2400,signal);
+      show("idle", "idle"); await wait(1800,signal); return;
     }
     if (roll < 0.97) {
-      show("walk", "walk"); const travel = go(ROOM_SPOTS.rug); await wait(travel + 120);
-      show("sway", "sway"); say("Кьюда тихонько качается в такт музыке."); await wait(4400);
-      show("idle", "idle"); await wait(1400); return;
+      show("walk", "walk"); const travel = go(ROOM_SPOTS.rug); await wait(travel + 120,signal);
+      show("sway", "sway"); say("Кьюда тихонько качается в такт музыке."); await wait(4400,signal);
+      show("idle", "idle"); await wait(1400,signal); return;
     }
-    show("excited", "excited"); say("Кьюда вдруг оживился. Похоже, ему пришла идея для нового бита."); await wait(900);
-    show("idle", "idle"); await wait(3400);
+    show("excited", "excited"); say("Кьюда вдруг оживился. Похоже, ему пришла идея для нового бита."); await wait(900,signal);
+    show("idle", "idle"); await wait(3400,signal);
 }
 
-let requestQueue = Promise.resolve(), ambientRun = null;
+let requestQueue = Promise.resolve(), ambientRun = null, ambientController = null;
 function queueCommand(text) {
   if (!text) return;
   interactionHold = Date.now()+60000;
   requestQueue = requestQueue.catch(console.error).then(async()=>{
+    if(liftDone)await liftDone;
     busy = true;
     try {
       if(ambientRun) await ambientRun.catch(console.error);
@@ -723,7 +926,7 @@ document.getElementById("form").onsubmit = (event) => {
 };
 // Возвращаем Кьюду к последнему разговору после повторного открытия Mini App.
 if (history.length) line.textContent = "С возвращением. Продолжим с того места?";
-if (bond >= 35) pet.setAttribute("aria-label", "Погладить Кьюду — вы уже друзья");
+if (bond >= 35) pet.setAttribute("aria-label", "Погладить Кьюду; перетащи, чтобы поднять");
 live();
 </script>
 </body>

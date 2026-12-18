@@ -132,7 +132,12 @@
   icons.pencil = icons.pen;
   icons.notebook = icons.notepad;
 
-  const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+  const wait = (ms,signal) => new Promise((resolve,reject)=>{
+    if(signal?.aborted){reject(signal.reason);return;}
+    const cancel=()=>{clearTimeout(timer);reject(signal.reason);};
+    const timer=setTimeout(()=>{signal?.removeEventListener("abort",cancel);resolve();},ms);
+    signal?.addEventListener("abort",cancel,{once:true});
+  });
   // Each activity is a small task with a beginning, visible work stages and a finished result.
   const TASKS = {
     water_plants:["Подходит к цветку","Набирает воду в лейку","Поливает землю у корней","Цветок полит — готово!"],
@@ -557,11 +562,12 @@
       scene.className='kuda-activity-scene act-id-'+id;scene.dataset.step='waiting';
       ctx.stage.classList.add('activity-running');
       try{
+        if(ctx.signal?.aborted)throw ctx.signal.reason;
         if(concert)ctx.stage.classList.add('concert','concert-closed');
         ctx.say(steps[0]);
         ctx.show('walk','walk');
         const spot=item.spot>=59?Math.min(item.spot,71):Math.max(27,Math.min(item.spot,43));
-        await wait((Number(ctx.go(spot))||0)+120);
+        await wait((Number(ctx.go(spot))||0)+120,ctx.signal);
         play=drawStage(item,ctx,scene);
         play.start();
         if(concert)ctx.stage.classList.remove('concert-closed');
@@ -570,12 +576,13 @@
           scene.dataset.step=String(i);
           const pose=i===3?'idle':id==='dance_mirror'||id==='sing_along'?'dance':id==='meditate'?'sit':id==='yoga'&&i===2?'stretch':item.second;
           ctx.show(pose,pose);play.stage(i,steps[i]);ctx.say(steps[i]);
-          await wait(concert?[1300,1450,9900,1750][i]:[1150,1230,1700,1800][i]);
+          await wait(concert?[1300,1450,9900,1750][i]:[1150,1230,1700,1800][i],ctx.signal);
         }
-        if(concert){ctx.stage.classList.add('concert-closed');await wait(700);}
-        scene.classList.remove('visible');await wait(230);
+        if(concert){ctx.stage.classList.add('concert-closed');await wait(700,ctx.signal);}
+        scene.classList.remove('visible');await wait(230,ctx.signal);
         return true;
       }catch(error){
+        if(error?.name==="AbortError")return false;
         console.error('Kuda activity failed: '+id,error);
         ctx.say('Не получилось запустить это занятие. Попробуй ещё раз.');
         return false;
