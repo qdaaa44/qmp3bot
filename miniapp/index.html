@@ -360,6 +360,10 @@
   @keyframes curtain-sway { 0%,100%{transform:skewY(0)} 50%{transform:skewY(-3deg)} }
 
   /* Per-activity physical feedback: droplets, pouring, dust, drawing, sound and completion. */
+  .kuda-activity-art [class^="fx-"] { vector-effect:non-scaling-stroke;stroke-linecap:round;stroke-linejoin:round; }
+  .kuda-activity-art .fx-flash,.kuda-activity-art .fx-mist,.kuda-activity-art .fx-spark { fill:#fff0b0;stroke:#fff0b0; }
+  .kuda-activity-art .fx-build,.kuda-activity-art .fx-snap,.kuda-activity-art .fx-ribbon { fill:none;stroke:#e4c27d;stroke-width:3; }
+
   .kuda-activity-art .fx-water,.kuda-activity-art .fx-coffee{fill:none;stroke:#9ed7df;stroke-width:3.5;stroke-linecap:round;stroke-dasharray:3 5;opacity:0}
   .kuda-activity-art .fx-coffee{stroke:#6b3b25;stroke-width:4;stroke-dasharray:none}
   .kuda-activity-art .fx-steam{fill:none;stroke:#eee4d6;stroke-width:2.5;stroke-linecap:round;opacity:0}
