@@ -13,7 +13,7 @@ from threading import Lock
 
 import numpy as np
 
-from tonal_features import KEYS, describe, windows
+from tonal_features import KEYS, _segment, describe, windows
 
 log = logging.getLogger(__name__)
 MODEL_SHA256 = "4f73d5082a4977a9fa1f0c441318b07c127b36f0e654ad984a30cbcde206cbe7"
@@ -176,6 +176,30 @@ def _apply_profile_tiebreak(scores, prior, *, has_network) -> bool:
     return True
 
 
+def _adjacent_major_bass_preference(audio, sr, fused, winner, runner) -> bool:
+    """Use the distinguishing scale note only for a close major-key fifth."""
+    if winner >= 12 or runner >= 12 or (winner-runner) % 12 not in (5, 7):
+        return False
+    if not 0 <= fused[winner]-fused[runner] <= .45:
+        return False
+    degrees = (0, 2, 4, 5, 7, 9, 11)
+    winner_scale = {(winner+d) % 12 for d in degrees}
+    runner_scale = {(runner+d) % 12 for d in degrees}
+    prefer, = runner_scale - winner_scale
+    oppose, = winner_scale - runner_scale
+    sections = windows(audio, sr)
+    if len(sections) != 3:
+        return False
+    for section in sections:
+        part = _segment(section, sr)
+        if part is None:
+            return False
+        support, contrary = part[1][[prefer, oppose]]
+        if not (support-contrary > .012 and support > 1.5*contrary):
+            return False
+    return True
+
+
 def analyze_key(audio: np.ndarray, sr: int):
     if audio.ndim != 1 or audio.size < 8*sr:
         return "не определена", "слишком короткий фрагмент для анализа тональности", [], ""
@@ -194,6 +218,7 @@ def analyze_key(audio: np.ndarray, sr: int):
         log.exception("TONAL_KEY_CNN inference failed; falling back to bass/chord evidence")
         cnn = None
     final, dsp, network = rank_keys(features, cnn, audio.size/sr)
+    fused = final.copy()
     ordered = np.argsort(-final, kind="stable")
     prior = ""
     prior_applied = False
@@ -205,13 +230,18 @@ def analyze_key(audio: np.ndarray, sr: int):
         prior_applied = _apply_profile_tiebreak(final, prior, has_network=network is not None)
         ordered=np.argsort(-final,kind="stable")
     top, runner = map(int, ordered[:2])
+    bass_tiebreak = network is not None and _adjacent_major_bass_preference(audio, sr, fused, top, runner)
+    if bass_tiebreak:
+        final[top], final[runner] = final[runner], final[top]
+        ordered[:2] = ordered[1::-1]
+        top, runner = runner, top
     margin = float(final[top]-final[runner])
     agreement = int(np.sum(np.argmax(_standard(cnn,axis=-1).mean(axis=1),axis=1)==top)) if network is not None else 0
     relative = _relative(top)
     # A theoretical relative exists for every key; only offer it if the signal
     # actually supports it as the close second candidate.
     alternative = KEYS[relative] if runner==relative and margin < .48 else ""
-    if alternative or margin < .32 or (network is not None and agreement*2 < len(cnn)):
+    if bass_tiebreak or alternative or margin < .32 or (network is not None and agreement*2 < len(cnn)):
         confidence = "требуется проверка — близкие варианты или различия между фрагментами"
     elif network is not None and agreement==len(cnn) and margin>=.72:
         confidence = "устойчивый тональный центр на проверенных фрагментах"
@@ -220,7 +250,7 @@ def analyze_key(audio: np.ndarray, sr: int):
     diagnostics = [{
         "engine": "tonal-v2", "model": "openkeyscan-ensemble" if network is not None else "dsp-only",
         "model_count": int(cnn.shape[1]) if network is not None else 0,
-        "profile_tiebreak": prior, "profile_applied": prior_applied,
+        "profile_tiebreak": prior, "profile_applied": prior_applied, "bass_scale_tiebreak": bass_tiebreak,
         "model_windows": len(cnn) if network is not None else 0, "matching_windows": agreement,
         "dsp_winner": KEYS[int(np.argmax(dsp))], "margin": round(margin, 5),
         "top": [{"key": KEYS[i], "score": round(float(final[i]),5)} for i in ordered[:3]],

@@ -11,7 +11,7 @@ import numpy as np
 from scipy.io.wavfile import write
 
 from bot import analyze_telegram_audio, handle_text, format_key_result
-from key_analyzer import analyze_key, _apply_profile_tiebreak, _relative, KEYS
+from key_analyzer import analyze_key, _adjacent_major_bass_preference, _apply_profile_tiebreak, _relative, KEYS
 
 SR=44100
 
@@ -62,6 +62,25 @@ class Tonality(unittest.TestCase):
         scores[0], scores[7] = 2.6, 2.35
         _apply_profile_tiebreak(scores, KEYS[7], has_network=True)
         self.assertEqual(int(np.argmax(scores)), 7)
+
+    def test_close_major_fifth_uses_the_distinguishing_note_in_three_sections(self):
+        audio = np.zeros(60 * SR, dtype=np.float32)
+        fused = np.zeros(24)
+        c, g = KEYS.index("C major"), KEYS.index("G major")
+        fused[g], fused[c] = 1.4, 1.2
+        supports_c = np.zeros(12)
+        supports_c[5:7] = [.13, .006]  # F versus F-sharp, not C versus G loudness.
+        contradicts_c = supports_c.copy()
+        contradicts_c[5:7] = [.006, .13]
+        with patch("key_analyzer._segment", return_value=(None, supports_c)):
+            self.assertTrue(_adjacent_major_bass_preference(audio, SR, fused, g, c))
+            self.assertFalse(_adjacent_major_bass_preference(audio[:20*SR], SR, fused, g, c))
+            self.assertFalse(_adjacent_major_bass_preference(audio, SR, fused, g, c+12))
+            fused[g] = 2.
+            self.assertFalse(_adjacent_major_bass_preference(audio, SR, fused, g, c))
+        fused[g] = 1.4
+        with patch("key_analyzer._segment", side_effect=[(None, supports_c), (None, supports_c), (None, contradicts_c)]):
+            self.assertFalse(_adjacent_major_bass_preference(audio, SR, fused, g, c))
 
     def test_key_message_has_no_empty_alternative_or_internal_rating(self):
         line=format_key_result({"key":"A# minor","relative_key":"","key_confidence":"требуется проверка"})

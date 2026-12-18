@@ -43,3 +43,17 @@ These counts compare the first answer to the published annotations;
 some source filenames disagree with their MIDI, and Edition is a
 regression case, not an independent scored sample. No new audio,
 checkpoints, dependencies, BPM logic, or Mini App assets are shipped.
+
+## Adjacent major keys
+
+When two major keys a fifth apart have a narrow fused score gap, verify the
+one scale note that distinguishes each key in three separated bass sections
+before preferring the runner-up. Do not override a wider gap, a different
+mode, or a result supported by fewer than three sections. The audio is still
+analyzed without reading its filename, ID3 tags, or supplied labels.
+
+A privately supplied regression moved from G major to C major, as did the
+corresponding label after each of four pitch transpositions. The correction
+did not change any first answer on 92 GiantSteps clips (72/92 exact) or 34
+Freesound excerpts (16/34 exact). The incident and its transpositions are
+not independent evidence of a broad accuracy gain. No audio is included.
