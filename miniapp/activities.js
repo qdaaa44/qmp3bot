@@ -152,6 +152,54 @@
       '<g class="tool-position" transform="translate(130 65) scale(.78)"><g class="tool-motion">'+tool+'</g></g>'+extra+'</svg>';
   }
   const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+  // Each activity is a small task with a beginning, visible work stages and a finished result.
+  const TASKS = {
+    water_plants:["Подходит к цветку","Набирает воду в лейку","Поливает землю у корней","Цветок полит — готово!"],
+    read_book:["Устраивается поудобнее","Открывает книгу","Читает и перелистывает страницы","Дочитал главу — готово!"],
+    make_coffee:["Ставит кружку на стол","Берёт кофейник","Наливает кофе в кружку","Кофе готов — поднимается пар!"],
+    take_photo:["Выбирает ракурс","Поднимает фотоаппарат","Наводится и нажимает кнопку","Снимок готов!"],
+    clean_shelf:["Берёт тряпку","Смахивает пыль слева направо","Протирает дальний край","Полка чистая — готово!"],
+    play_game:["Берёт геймпад","Запускает игру","Проходит уровень","Уровень пройден — победа!"],
+    write_notes:["Открывает блокнот","Придумывает идею","Записывает её ручкой","Заметка готова!"],
+    make_beat:["Включает драм-пэд","Записывает ритм","Настраивает микшер","Бит собран — готово!"],
+    tune_guitar:["Берёт гитару","Подкручивает колок","Проверяет звучание струны","Гитара настроена!"],
+    water_cactus:["Берёт распылитель","Наводит на кактус","Опрыскивает растение","Кактус освежён!"],
+    feed_fish:["Открывает баночку корма","Берёт щепотку","Сыплет корм в аквариум","Рыбки покормлены!"],
+    fold_laundry:["Расправляет футболку","Складывает рукава","Сворачивает футболку","Кладёт аккуратную вещь в корзину!"],
+    dance_mirror:["Включает колонку","Слушает вступление","Танцует перед зеркалом","Танец окончен — красота!"],
+    shadow_boxing:["Надевает перчатку","Принимает стойку","Делает серию ударов","Тренировка завершена!"],
+    yoga:["Раскладывает коврик","Садится и выравнивает спину","Делает растяжку","Практика завершена!"],
+    juggle:["Подбирает мячи","Подбрасывает первый мяч","Жонглирует несколькими мячами","Поймал все мячи — готово!"],
+    build_tower:["Выбирает кубики","Ставит основание","Добавляет верхние кубики","Башня построена!"],
+    solve_puzzle:["Находит нужную деталь","Поворачивает её","Вставляет в свободное место","Пазл собран!"],
+    draw_doodle:["Выбирает цветной карандаш","Намечает контур","Добавляет детали","Рисунок готов!"],
+    read_comic:["Открывает комикс","Рассматривает первый кадр","Перелистывает страницу","Комикс прочитан!"],
+    listen_radio:["Включает радио","Крутит настройку","Находит любимую волну","Волна поймана — слушает!"],
+    practice_dj:["Ставит пластинку на диск","Опускает иглу","Крутит винил и сводит ритм","Сет готов!"],
+    sing_along:["Подходит к микрофону","Настраивает стойку","Поёт припев","Песня исполнена!"],
+    look_stars:["Подвигает телескоп","Наводит на небо","Рассматривает звезду","Звезда найдена!"],
+    watch_rain:["Подходит к окну","Раскрывает зонт","Следит за дорожками дождя","Дождь переждали!"],
+    paper_plane:["Берёт лист бумаги","Складывает крылья","Прижимает сгибы","Самолётик готов — запускает!"],
+    origami:["Расправляет лист","Складывает первый угол","Формирует крылья и хвост","Журавлик готов!"],
+    make_sandwich:["Кладёт первый ломтик хлеба","Добавляет сыр","Кладёт колбасу и зелень","Накрывает вторым ломтиком — бутерброд готов!"],
+    drink_water:["Ставит стакан","Открывает бутылку","Наливает воду","Стакан наполнен — можно пить!"],
+    eat_cookie:["Берёт печенье с тарелки","Подносит ко рту","Откусывает кусочек","Печенье съедено!"],
+    stretch_yawn:["Подходит к подушке","Потягивает руки вверх","Зевает и расслабляется","Проснулся и размялся!"],
+    polish_vinyl:["Берёт щёточку","Кладёт пластинку ровно","Чистит дорожки по кругу","Пластинка чистая!"],
+    sort_records:["Вынимает пластинки","Сравнивает обложки","Раскладывает по порядку","Коллекция отсортирована!"],
+    check_speakers:["Включает колонку","Запускает тестовый сигнал","Смотрит на уровень звука","Звук проверен!"],
+    make_playlist:["Открывает список треков","Выбирает любимые песни","Записывает порядок","Плейлист готов!"],
+    fix_toy:["Осматривает игрушку","Берёт отвёртку","Подкручивает винтик","Игрушка снова целая!"],
+    arrange_pillows:["Поднимает подушку","Взбивает её","Ровняет покрывало","Кровать аккуратно заправлена!"],
+    dust_turntable:["Берёт мягкую щётку","Смахивает пыль с крышки","Чистит края проигрывателя","Проигрыватель чистый!"],
+    window_greeting:["Подходит к окну","Раздвигает штору","Замечает прохожего и машет","Поздоровался!"],
+    little_parade:["Берёт барабан","Отбивает маршевый ритм","Проходит маленьким парадом","Парад завершён!"],
+    meditate:["Усаживается на подушку","Успокаивает дыхание","Медитирует под лёгкий дымок","Сеанс завершён!"],
+    daydream:["Открывает блокнот","Замечает лампу-облако","Задумывается и рисует идею","Мечта сохранена!"],
+    celebrate:["Берёт конфетти","Подбрасывает его вверх","Поднимает кубок","Маленькая победа отпразднована!"],
+    hide_surprise:["Берёт коробку","Кладёт сюрприз внутрь","Закрывает крышку","Оборачивает ленту и завязывает бант — подарок готов!"],
+    count_coins:["Собирает монетки","Считает их по одной","Опускает в копилку","Все монетки на месте!"]
+  };
   let active = null, activePromise = null, lastId = "";
   function ensureScene(stage) {
     let scene = stage.querySelector("#kudaActivityScene");
@@ -166,42 +214,48 @@
   function run(id, ctx) {
     const item = activities.find(a => a.id === id);
     if (!item) return Promise.resolve(false);
-    // User commands wait for an autonomous scene instead of silently failing.
     if (activePromise) return activePromise.catch(() => false).then(() => run(id, ctx));
     active = id; lastId = id;
     activePromise = (async () => {
       const scene = ensureScene(ctx.stage);
       scene.className = "kuda-activity-scene act-" + item.action + " act-id-" + item.id;
-      const fromRight = item.spot > 60;
-      scene.classList.toggle("from-right", fromRight);
+      scene.classList.toggle("from-right", item.spot > 60);
       scene.style.left = (item.spot - 39) + "%";
-      scene.innerHTML = art(item) + '<div class="kuda-activity-caption">' + item.title + '</div>';
+      scene.innerHTML = art(item) + '<div class="kuda-activity-caption"></div><div class="kuda-task-progress"><span></span></div>';
+      const caption = scene.querySelector(".kuda-activity-caption");
+      const progress = scene.querySelector(".kuda-task-progress span");
+      const steps = TASKS[item.id] || [item.caption, "Кьюда выполняет действие", "Проверяет результат", "Готово!"];
       ctx.stage.classList.add("activity-running");
-      const setPose = (pose) => {
-        // Animate the actual room character; the prop scene is only an overlay.
-        ctx.show(pose, pose);
-        scene.dataset.pose = pose;
-      };
+      const setPose = pose => { ctx.show(pose, pose); scene.dataset.pose = pose; };
+      const stepPose = [item.first, item.second, item.action === "toss" ? "jump" : item.second, "excited"];
       try {
-        ctx.say(item.caption);
+        ctx.say(steps[0]);
         setPose("walk");
         const travel = Number(ctx.go(item.spot)) || 0;
         await wait(travel + 180);
         scene.classList.add("visible");
-        setPose(item.first);
-        await wait(1900);
-        setPose(item.second);
-        await wait(2600);
+        for (let i=0;i<steps.length;i++) {
+          scene.dataset.step = String(i);
+          scene.classList.toggle("completed", i === steps.length - 1);
+          caption.textContent = steps[i];
+          progress.style.width = ((i + 1) / steps.length * 100) + "%";
+          ctx.say(steps[i]);
+          setPose(stepPose[Math.min(i, stepPose.length - 1)]);
+          await wait(i === steps.length - 1 ? 1450 : 1550);
+        }
+        scene.classList.add("finished");
+        caption.textContent = "✓ " + (steps[steps.length - 1].replace(/[.!…]+$/,""));
+        setPose("excited");
+        await wait(1150);
         scene.classList.remove("visible");
-        await wait(350);
-        setPose("idle");
+        await wait(250);
         return true;
       } catch (error) {
         console.error("Kuda activity failed:", item.id, error);
         ctx.say("Кьюда отвлёкся. Попробуй ещё раз.");
         return false;
       } finally {
-        scene.classList.remove("visible");
+        scene.classList.remove("visible","finished","completed");
         ctx.stage.classList.remove("activity-running");
         ctx.show("idle", "idle");
         active = null;
