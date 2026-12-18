@@ -135,15 +135,54 @@
   function art(item) {
     const tool = icons[item.tool] || icons.book;
     const target = icons[item.target] || icons.paper;
-    const extra = item.id === "water_plants"
-      ? '<path class="water-drops" d="M180 78q-7 9 0 13q7-4 0-13m10 3q-6 8 0 11q6-3 0-11m10 1q-5 7 0 10q5-3 0-10" fill="#9ed7df"/>'
-      : item.id === "make_coffee" || item.id === "meditate"
-      ? (item.id === "make_coffee" ? '<g><path class="coffee-stream" d="M171 81Q181 83 190 88" fill="none" stroke="#6b3b25" stroke-width="3.5" stroke-linecap="round"/><path class="steam" d="M201 77q-7-8 0-14m9 14q-7-8 0-14" fill="none" stroke="#e8ddd0" stroke-width="2.5"/></g>' : '<path class="steam" d="M112 30q-8-10 0-18m10 18q-8-10 0-18" fill="none" stroke="#d8cbb8" stroke-width="3"/>')
-      : item.id === "feed_fish"
-      ? '<g class="water-drops" fill="#e6c47b"><circle cx="100" cy="34" r="3"/><circle cx="108" cy="42" r="2.5"/><circle cx="98" cy="48" r="2"/></g>'
-      : item.id === "paper_plane"
-      ? '<path class="spark" d="M103 20l8-6m-2 17l11 2m-19-1l-4 9" stroke="#f2d89d" stroke-width="3"/>'
-      : '<path class="spark" d="M109 20l3-7m0 12l8 2" stroke="#e7c77d" stroke-width="3" fill="none"/>';
+    const EFFECTS = {
+      water_plants:'<path class="fx-water" d="M205 94Q207 105 212 119"/><g class="fx-drops"><circle cx="207" cy="104" r="2.5"/><circle cx="212" cy="111" r="2"/><circle cx="216" cy="118" r="2.5"/></g>',
+      make_coffee:'<path class="fx-coffee" d="M209 104Q214 112 214 126"/><path class="fx-steam" d="M208 118q-5-7 0-13m8 13q-5-7 0-13m8 13q-5-7 0-13"/>',
+      water_cactus:'<g class="fx-mist"><circle cx="204" cy="92" r="2"/><circle cx="213" cy="98" r="2.5"/><circle cx="221" cy="92" r="2"/></g>',
+      feed_fish:'<g class="fx-food"><circle cx="213" cy="90" r="2.5"/><circle cx="220" cy="99" r="2"/><circle cx="226" cy="107" r="2.5"/><circle cx="232" cy="115" r="2"/></g><path class="fx-ripple" d="M205 137q14-7 28 0m-23 5q9-4 18 0"/>',
+      take_photo:'<path class="fx-flash" d="M190 50l8-10 8 10-8 10z"/>',
+      clean_shelf:'<g class="fx-dust"><circle cx="210" cy="73" r="3"/><circle cx="222" cy="68" r="2"/><circle cx="235" cy="74" r="2.5"/></g>',
+      write_notes:'<path class="fx-ink" d="M199 125q8-8 16 0t16 0"/>',
+      make_beat:'<g class="fx-equalizer"><path d="M204 72v15m8-24v24m8-17v17m8-28v28"/></g>',
+      tune_guitar:'<path class="fx-vibration" d="M211 55q10-10 20 0m-24-7q14-17 28 0"/>',
+      play_game:'<g class="fx-game"><path d="M218 54l5-5m-5 5l5 5m9-10l5 5-5 5"/></g>',
+      fold_laundry:'<path class="fx-fold" d="M200 105l14 10 14-10"/>',
+      dance_mirror:'<g class="fx-sparkles"><path d="M210 50v12m-6-6h12m15-13v9m-4-4h8"/></g>',
+      shadow_boxing:'<path class="fx-impact" d="M224 70l8-7m-4 13l11-1m-15-17l2-9"/>',
+      yoga:'<path class="fx-breath" d="M205 66q10-8 20 0t20 0"/>',
+      juggle:'<g class="fx-juggle"><circle cx="209" cy="52" r="5"/><circle cx="230" cy="38" r="5"/><circle cx="248" cy="54" r="5"/></g>',
+      build_tower:'<path class="fx-build" d="M220 74v-16m-7 8h14"/>',
+      solve_puzzle:'<path class="fx-snap" d="M222 92l5 5 10-12"/>',
+      draw_doodle:'<path class="fx-drawing" d="M197 128q8-13 15 0t15 0t15-4"/>',
+      read_book:'<path class="fx-page" d="M220 85q9-8 18 0"/>',
+      read_comic:'<path class="fx-page" d="M220 85q9-8 18 0"/>',
+      listen_radio:'<g class="fx-radio"><path d="M216 48q12-12 24 0m-30-6q18-19 36 0"/></g>',
+      practice_dj:'<path class="fx-vinyl" d="M220 105a17 17 0 1 0 1 0"/>',
+      sing_along:'<g class="fx-notes"><path d="M214 54q-8-10 0-15m12 18q-8-10 0-15m12 18q-8-10 0-15"/></g>',
+      look_stars:'<g class="fx-stars"><path d="M216 48v12m-6-6h12m15-12v9m-4-4h8"/></g>',
+      watch_rain:'<g class="fx-rain"><path d="M216 70l-4 12m14-14l-4 12m14-12l-4 12"/></g>',
+      paper_plane:'<path class="fx-flight" d="M190 52Q230 22 275 42"/>',
+      origami:'<path class="fx-fold" d="M203 108l12-12 12 12"/>',
+      make_sandwich:'<path class="fx-stack" d="M213 115v-14m-6 7h12"/>',
+      drink_water:'<path class="fx-water-fill" d="M220 108v22"/>',
+      eat_cookie:'<g class="fx-crumbs"><circle cx="207" cy="92" r="2"/><circle cx="216" cy="98" r="2"/><circle cx="223" cy="91" r="1.7"/></g>',
+      stretch_yawn:'<path class="fx-yawn" d="M215 45q12-10 24 0"/>',
+      polish_vinyl:'<path class="fx-clean-ring" d="M220 105a17 17 0 1 0 1 0"/>',
+      sort_records:'<path class="fx-sort" d="M208 74h24m-20 7h20m-16 7h16"/>',
+      check_speakers:'<g class="fx-sound"><path d="M210 52q10-12 20 0m-26-7q16-20 32 0"/></g>',
+      make_playlist:'<path class="fx-check" d="M205 70l5 5 9-11m2 14l5 5 9-11"/>',
+      fix_toy:'<g class="fx-sparks"><path d="M214 82l-5-5m15 4l5-6m-7 15l4 5"/></g>',
+      arrange_pillows:'<path class="fx-fluff" d="M206 88q12-10 24 0"/>',
+      dust_turntable:'<g class="fx-dust"><circle cx="210" cy="75" r="3"/><circle cx="224" cy="69" r="2"/><circle cx="236" cy="76" r="2"/></g>',
+      window_greeting:'<path class="fx-wave" d="M212 50q10-10 20 0t20 0"/>',
+      little_parade:'<g class="fx-music"><path d="M212 46l6-8 6 8m5 7l6-8 6 8"/></g>',
+      meditate:'<path class="fx-steam" d="M210 76q-6-8 0-15m10 15q-6-8 0-15"/>',
+      daydream:'<g class="fx-thought"><circle cx="220" cy="55" r="4"/><circle cx="232" cy="44" r="6"/><circle cx="248" cy="34" r="8"/></g>',
+      celebrate:'<g class="fx-confetti"><path d="M208 45l5 8m8-17l-2 9m15-7l5 8m8-2l-5 7"/></g>',
+      hide_surprise:'<path class="fx-ribbon" d="M211 92q-12-14 0-18 10 2 0 18m0 0q12-14 0-18"/>',
+      count_coins:'<g class="fx-coins"><circle cx="212" cy="76" r="4"/><circle cx="224" cy="68" r="4"/><circle cx="236" cy="76" r="4"/></g>'
+    };
+    const extra = EFFECTS[item.id] || '<path class="fx-spark" d="M220 50l4-8m0 13l8 2"/>';
     // The real room sprite stays visible; this overlay contains only props and a reaching arm.
     const arm = '<g class="activity-reach"><path d="M105 132Q126 119 145 112T171 105" fill="none" stroke="#211918" stroke-width="13" stroke-linecap="round"/><path d="M105 129Q126 116 145 109T171 102" fill="none" stroke="#b99575" stroke-width="7" stroke-linecap="round"/><ellipse class="activity-hand" cx="177" cy="103" rx="8" ry="6"/></g>';
     return '<svg class="kuda-activity-art" viewBox="0 0 320 170" role="img" aria-label="' + item.title + '">'+
