@@ -100,7 +100,7 @@
     paperplane: `<path d="M7 39L94 10 63 88 47 54z" fill="#e7dfce" class="prop-stroke"/><path d="M47 54L94 10" stroke="#a58d70" stroke-width="2"/>`,
     crane: `<path d="M15 20l35 25 35-25-15 42-20 21-20-21z" fill="#e9ddc8" class="prop-stroke"/><path d="M50 45v38m-15-21l15 8 15-8" stroke="#a58b6c" stroke-width="2" fill="none"/>`,
     bread: `<path d="M10 55q0-38 39-38t39 38v23H10z" fill="#d5a56d" class="prop-stroke"/><path d="M19 54q0-25 30-25t30 25" fill="none" stroke="#f1d4a0" stroke-width="6"/>`,
-    sandwich: `<g><path d="M13 57l36-34 40 34-40 26z" fill="#d9ae75" class="prop-stroke"/><path d="M17 57l32-25 35 25-35 20z" fill="#8eaa6e"/><path d="M20 61l29-21 32 21" stroke="#b95e4d" stroke-width="6"/></g>`,
+    sandwich: `<g><path d="M10 58Q48 8 90 58L50 83z" fill="#d9ae75" class="prop-stroke"/><path d="M17 57Q49 22 83 57L50 75z" fill="#f1d29a"/><path d="M19 54Q48 28 79 54L72 61Q48 49 25 62z" fill="#71966a" stroke="#36533d" stroke-width="2"/><path d="M22 58Q49 42 76 58L70 67Q48 57 28 67z" fill="#e7bd4d" stroke="#9a702c" stroke-width="2"/><path d="M25 62Q49 47 73 62L67 70Q48 61 31 71z" fill="#b94f45" stroke="#74352e" stroke-width="2"/><path d="M10 58Q48 8 90 58L83 67Q49 27 17 67z" fill="#e5b878" class="prop-stroke"/></g>`,
     bottle: `<g><path d="M35 15h28v12l8 10v47H27V37l8-10z" fill="#84aaa6" class="prop-stroke"/><path d="M39 15h20V7H39z" fill="#d7dfd1"/><path d="M30 54h32" stroke="#d4e5db" stroke-width="4"/></g>`,
     glass: `<path d="M22 18h55L69 81H31z" fill="#b7d4d0" fill-opacity=".5" stroke="#d6e6df" stroke-width="4"/><path d="M27 49h45" stroke="#8bc0c4" stroke-width="3"/>`,
     cookie: `<path d="M50 12q14-8 19 8 19-1 17 17 15 15-2 27 1 19-19 18-14 13-26-2-21 4-24-15-17-12-4-29-3-19 18-21 8-13 21-3z" fill="#bd8752" class="prop-stroke"/>${[0,1,2,3,4,5].map(n=>'<circle cx="'+(28+n*9%48)+'" cy="'+(31+(n*13)%35)+'" r="3" fill="#49332a"/>').join("")}`,
@@ -136,9 +136,9 @@
     const tool = icons[item.tool] || icons.book;
     const target = icons[item.target] || icons.paper;
     const extra = item.id === "water_plants"
-      ? '<path class="water-drops" d="M203 78q-8 10 0 15q8-5 0-15m12 2q-6 8 0 12q6-4 0-12" fill="#9ed7df"/>'
+      ? '<path class="water-drops" d="M180 78q-7 9 0 13q7-4 0-13m10 3q-6 8 0 11q6-3 0-11m10 1q-5 7 0 10q5-3 0-10" fill="#9ed7df"/>'
       : item.id === "make_coffee" || item.id === "meditate"
-      ? '<path class="steam" d="M112 30q-8-10 0-18m10 18q-8-10 0-18" fill="none" stroke="#d8cbb8" stroke-width="3"/>'
+      ? '<path class="steam" d="M201 77q-7-8 0-14m9 14q-7-8 0-14" fill="none" stroke="#d8cbb8" stroke-width="3"/>'
       : item.id === "feed_fish"
       ? '<g class="water-drops" fill="#e6c47b"><circle cx="100" cy="34" r="3"/><circle cx="108" cy="42" r="2.5"/><circle cx="98" cy="48" r="2"/></g>'
       : item.id === "paper_plane"
@@ -148,8 +148,8 @@
     const arm = '<g class="activity-reach"><path d="M105 132Q126 119 145 112T171 105" fill="none" stroke="#211918" stroke-width="13" stroke-linecap="round"/><path d="M105 129Q126 116 145 109T171 102" fill="none" stroke="#b99575" stroke-width="7" stroke-linecap="round"/><ellipse class="activity-hand" cx="177" cy="103" rx="8" ry="6"/></g>';
     return '<svg class="kuda-activity-art" viewBox="0 0 320 170" role="img" aria-label="' + item.title + '">'+
       '<ellipse class="prop-shadow" cx="222" cy="158" rx="92" ry="7"/>'+
-      '<g class="target-position" transform="translate(244 91) scale(.56)"><g class="target-motion">'+target+'</g></g>'+
-      '<g class="tool-position" transform="translate(150 65) scale(.56)"><g class="tool-motion">'+tool+'</g></g>'+extra+'</svg>';
+      '<g class="target-position" transform="translate(180 91) scale(.48)"><g class="target-motion">'+target+'</g></g>'+
+      '<g class="tool-position" transform="translate(130 65) scale(.48)"><g class="tool-motion">'+tool+'</g></g>'+extra+'</svg>';
   }
   const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
   let active = null, activePromise = null, lastId = "";
