@@ -359,7 +359,47 @@
   @keyframes speaker-pulse { 0%,100%{transform:scale(1)} 50%{transform:scale(1.035,.97)} }
   @keyframes curtain-sway { 0%,100%{transform:skewY(0)} 50%{transform:skewY(-3deg)} }
 
-  .kuda-activity-art .water-drops { animation:water-drops .8s linear infinite; }
+  /* Per-activity physical feedback: droplets, pouring, dust, drawing, sound and completion. */
+  .kuda-activity-art .fx-water,.kuda-activity-art .fx-coffee{fill:none;stroke:#9ed7df;stroke-width:3.5;stroke-linecap:round;stroke-dasharray:3 5;opacity:0}
+  .kuda-activity-art .fx-coffee{stroke:#6b3b25;stroke-width:4;stroke-dasharray:none}
+  .kuda-activity-art .fx-steam{fill:none;stroke:#eee4d6;stroke-width:2.5;stroke-linecap:round;opacity:0}
+  .kuda-activity-art .fx-drops,.kuda-activity-art .fx-food,.kuda-activity-art .fx-dust,.kuda-activity-art .fx-confetti,.kuda-activity-art .fx-coins,.kuda-activity-art .fx-juggle{fill:#e7c77d;stroke:#e7c77d;stroke-width:2.5}
+  .kuda-activity-art .fx-ripple,.kuda-activity-art .fx-vibration,.kuda-activity-art .fx-flight,.kuda-activity-art .fx-notes,.kuda-activity-art .fx-stars,.kuda-activity-art .fx-radio,.kuda-activity-art .fx-sound,.kuda-activity-art .fx-wave,.kuda-activity-art .fx-breath{fill:none;stroke:#e8d7b8;stroke-width:2.5;stroke-linecap:round}
+  .kuda-activity-art .fx-drawing,.kuda-activity-art .fx-ink,.kuda-activity-art .fx-fold,.kuda-activity-art .fx-stack,.kuda-activity-art .fx-sort,.kuda-activity-art .fx-check,.kuda-activity-art .fx-snap,.kuda-activity-art .fx-clean-ring,.kuda-activity-art .fx-water-fill,.kuda-activity-art .fx-ribbon{fill:none;stroke:#e4c27d;stroke-width:3;stroke-linecap:round;stroke-dasharray:90;stroke-dashoffset:90}
+  .kuda-activity-scene.act-id-water_plants .fx-water{animation:fx-pour .9s linear infinite}
+  .kuda-activity-scene.act-id-water_plants .fx-drops,.kuda-activity-scene.act-id-water_cactus .fx-mist,.kuda-activity-scene.act-id-feed_fish .fx-food,.kuda-activity-scene.act-id-watch_rain .fx-rain,.kuda-activity-scene.act-id-eat_cookie .fx-crumbs{animation:fx-fall .7s linear infinite}
+  .kuda-activity-scene.act-id-water_plants .fx-leaf{fill:#83a96e;transform-box:fill-box;transform-origin:left center;animation:fx-leaf .9s ease-in-out infinite}
+  .kuda-activity-scene.act-id-make_coffee .fx-coffee{animation:fx-pour .85s ease-in-out infinite}
+  .kuda-activity-scene.act-id-make_coffee .fx-steam,.kuda-activity-scene.act-id-meditate .fx-steam{animation:steam-rise 1.6s ease-out infinite}
+  .kuda-activity-scene.act-id-feed_fish .fx-ripple{animation:fx-ripple .9s ease-out infinite}
+  .kuda-activity-scene.act-id-take_photo .fx-flash{fill:#fff3bd;opacity:0;animation:fx-flash .5s ease-out infinite}
+  .kuda-activity-scene.act-id-clean_shelf .fx-dust,.kuda-activity-scene.act-id-dust_turntable .fx-dust{animation:fx-dust 1s ease-out infinite}
+  .kuda-activity-scene.act-id-write_notes .fx-ink,.kuda-activity-scene.act-id-draw_doodle .fx-drawing,.kuda-activity-scene.act-id-build_tower .fx-build,.kuda-activity-scene.act-id-solve_puzzle .fx-snap,.kuda-activity-scene.act-id-fold_laundry .fx-fold,.kuda-activity-scene.act-id-origami .fx-fold,.kuda-activity-scene.act-id-make_sandwich .fx-stack,.kuda-activity-scene.act-id-drink_water .fx-water-fill,.kuda-activity-scene.act-id-sort_records .fx-sort,.kuda-activity-scene.act-id-make_playlist .fx-check,.kuda-activity-scene.act-id-hide_surprise .fx-ribbon{animation:fx-draw 1.5s ease-in-out infinite}
+  .kuda-activity-scene.act-id-make_beat .fx-equalizer{animation:fx-equalizer .55s ease-in-out infinite alternate}
+  .kuda-activity-scene.act-id-tune_guitar .fx-vibration,.kuda-activity-scene.act-id-check_speakers .fx-sound,.kuda-activity-scene.act-id-listen_radio .fx-radio,.kuda-activity-scene.act-id-sing_along .fx-notes,.kuda-activity-scene.act-id-little_parade .fx-music{animation:fx-wave .8s ease-in-out infinite}
+  .kuda-activity-scene.act-id-practice_dj .fx-vinyl,.kuda-activity-scene.act-id-polish_vinyl .fx-clean-ring{animation:prop-spin 1.6s linear infinite}
+  .kuda-activity-scene.act-id-yoga .fx-breath,.kuda-activity-scene.act-id-stretch_yawn .fx-yawn,.kuda-activity-scene.act-id-arrange_pillows .fx-fluff{animation:fx-breathe 2s ease-in-out infinite}
+  .kuda-activity-scene.act-id-juggle .fx-juggle{animation:fx-juggle .9s ease-in-out infinite}
+  .kuda-activity-scene.act-id-read_book .fx-page,.kuda-activity-scene.act-id-read_comic .fx-page{animation:fx-page 1.5s ease-in-out infinite}
+  .kuda-activity-scene.act-id-look_stars .fx-stars,.kuda-activity-scene.act-id-daydream .fx-thought,.kuda-activity-scene.act-id-dance_mirror .fx-sparkles,.kuda-activity-scene.act-id-fix_toy .fx-sparks,.kuda-activity-scene.act-id-celebrate .fx-confetti{animation:fx-sparkle 1s ease-in-out infinite}
+  .kuda-activity-scene.act-id-paper_plane .fx-flight{animation:fx-flight 1.5s ease-in-out infinite}
+  .kuda-activity-scene.act-id-count_coins .fx-coins{animation:fx-juggle 1s ease-in-out infinite}
+  .kuda-activity-scene.act-id-water_plants:not([data-step="2"]) .fx-water,.kuda-activity-scene.act-id-water_plants:not([data-step="2"]) .fx-drops,.kuda-activity-scene.act-id-make_coffee:not([data-step="2"]) .fx-coffee{opacity:0;animation-play-state:paused}
+  .kuda-activity-scene.act-id-make_coffee[data-step="3"] .fx-steam{opacity:1}
+  @keyframes fx-pour{0%{opacity:0;stroke-dashoffset:22}25%,100%{opacity:1;stroke-dashoffset:0}}
+  @keyframes fx-fall{0%{opacity:0;transform:translateY(-5px)}25%{opacity:1}100%{opacity:0;transform:translateY(12px)}}
+  @keyframes fx-leaf{0%,100%{transform:rotate(0)}50%{transform:rotate(9deg)}}
+  @keyframes fx-ripple{0%{opacity:0;transform:scale(.7)}50%{opacity:1}100%{opacity:0;transform:scale(1.25)}}
+  @keyframes fx-flash{0%,70%,100%{opacity:0}75%{opacity:1}}
+  @keyframes fx-dust{0%{opacity:.9;transform:translate(0,0)}100%{opacity:0;transform:translate(14px,-14px)}}
+  @keyframes fx-draw{to{stroke-dashoffset:0}}
+  @keyframes fx-equalizer{from{transform:scaleY(.5)}to{transform:scaleY(1.25)}}
+  @keyframes fx-wave{0%,100%{opacity:.25;transform:scale(.85)}50%{opacity:1;transform:scale(1.08)}}
+  @keyframes fx-breathe{0%,100%{opacity:.35;transform:scaleX(.9)}50%{opacity:.9;transform:scaleX(1.08)}}
+  @keyframes fx-juggle{0%,100%{transform:translateY(6px)}50%{transform:translateY(-9px)}}
+  @keyframes fx-page{0%,100%{transform:rotateY(0)}50%{transform:rotateY(30deg)}}
+  @keyframes fx-flight{0%{opacity:0;transform:translate(-10px,8px)}25%{opacity:1}100%{opacity:0;transform:translate(25px,-12px)}}
+.kuda-activity-art .water-drops { animation:water-drops .8s linear infinite; }
   .kuda-activity-art .steam { animation:steam-rise 1.8s ease-out infinite; }
   .kuda-activity-art .spark { animation:sparkle 1.2s ease-in-out infinite; transform-box:fill-box; transform-origin:center; }
   @keyframes prop-pour { 0%,100%{transform:rotate(0)} 50%{transform:rotate(-24deg) translate(-2px,2px)} }
