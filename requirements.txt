@@ -4,7 +4,8 @@ yt-dlp>=2025.05.22
 Pillow>=10.0.0
 google-genai>=1.0.0
 numpy
-librosa
+librosa==0.11.0
+scipy>=1.13,<2
 bgutil-ytdlp-pot-provider==2.0.2
 essentia==2.1b6.dev1389
 torch==2.5.1+cpu

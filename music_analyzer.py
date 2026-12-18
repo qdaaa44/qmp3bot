@@ -1,35 +1,22 @@
 """Q.mp3 audio analysis powered by Essentia's native MIR algorithms.
 
-The analyzer uses independent rhythm estimators and multiple tonal profiles
-over representative sections. Confidence reflects agreement; it is never
-artificially forced to "high".
+The existing rhythm estimators and local CQT/bass/chord key detection run
+independently over representative excerpts.
 """
 from __future__ import annotations
 
-import json
-import logging
 import subprocess
 from pathlib import Path
 
 import numpy as np
 import essentia.standard as es
 
+from key_analyzer import analyze_key
+
 
 SR = 44100
 MIN_AUDIO_SECONDS = 8.0
 SECTION_SECONDS = 24.0
-KEY_PROFILES = ("temperley", "krumhansl", "edma")  # Same three full-track profiles exposed by Essentia MusicExtractor.
-PITCH_NAMES = ("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
-ENHARMONIC = {
-    "Db": "C#", "Eb": "D#", "Gb": "F#", "Ab": "G#", "Bb": "A#",
-    "B#": "C", "E#": "F", "Cb": "B", "Fb": "E",
-}
-
-
-def _key_name(note: str) -> str:
-    note = str(note).strip()
-    return ENHARMONIC.get(note, note)
-
 
 def _sections(audio: np.ndarray) -> list[np.ndarray]:
     """Return up to three evenly distributed, non-overlapping analysis excerpts."""
@@ -41,11 +28,6 @@ def _sections(audio: np.ndarray) -> list[np.ndarray]:
     # cost of analyzing three long, overlapping chunks.
     starts = sorted(set((0, last)))
     return [audio[start:start + width] for start in starts]
-
-
-def _key_sections(audio: np.ndarray) -> list[np.ndarray]:
-    """Pass the full waveform; the fast key extractor samples three short windows."""
-    return [audio]
 
 
 def _tempo_candidates(section: np.ndarray, section_index: int) -> list[dict]:
@@ -335,244 +317,6 @@ def _tempo_analysis(sections: list[np.ndarray]) -> tuple[float, str, list[dict],
     return float(selected_bpm), confidence, ranked[:5], raw
 
 
-# KeyNet CNN checkpoint from rekordcloud/openkeyscan-analyzer (MIT repository).
-# The 24 output classes follow the Camelot ordering used by its training dataset.
-_KEYNET_URL = (
-    "https://raw.githubusercontent.com/rekordcloud/openkeyscan-analyzer/"
-    "6a2915f43b3bf2c825ddf508e2a703ffd4df8fb6/checkpoints/keynet.pt"
-)
-_KEYNET_GIT_BLOB_SHA1 = "c3c4d4f923041af3059288cac0bed12c6566617e"
-_KEYNET_LABELS = (
-    "G# minor", "D# minor", "A# minor", "F minor",
-    "C minor", "G minor", "D minor", "A minor",
-    "E minor", "B minor", "F# minor", "C# minor",
-    "B major", "F# major", "C# major", "G# major",
-    "D# major", "A# major", "F major", "C major",
-    "G major", "D major", "A major", "E major",
-)
-_KEYNET_MODEL = None
-
-
-def _keynet_model():
-    """Load and cache the small pretrained CNN; verify the pinned Git object."""
-    global _KEYNET_MODEL
-    if _KEYNET_MODEL is not None:
-        return _KEYNET_MODEL
-
-    import hashlib
-    import urllib.request
-    import torch
-    import torch.nn as nn
-
-    class BasicConv2d(nn.Module):
-        def __init__(self, in_channels, out_channels, kernel_size):
-            super().__init__()
-            self.conv = nn.Conv2d(
-                in_channels, out_channels, kernel_size,
-                padding="same", bias=False
-            )
-            self.bn = nn.BatchNorm2d(out_channels)
-            self.elu = nn.ELU(inplace=True)
-
-        def forward(self, x):
-            return self.elu(self.bn(self.conv(x)))
-
-    class KeyNet(nn.Module):
-        def __init__(self):
-            super().__init__()
-            nf = 20
-            self.conv1 = BasicConv2d(1, nf, 5)
-            self.conv2 = BasicConv2d(nf, nf, 3)
-            self.pool1 = nn.MaxPool2d(2)
-            self.dropout1 = nn.Dropout2d(p=0.5)
-            self.conv3 = BasicConv2d(nf, 2 * nf, 3)
-            self.conv4 = BasicConv2d(2 * nf, 2 * nf, 3)
-            self.pool2 = nn.MaxPool2d(2)
-            self.dropout2 = nn.Dropout2d(p=0.5)
-            self.conv5 = BasicConv2d(2 * nf, 4 * nf, 3)
-            self.conv6 = BasicConv2d(4 * nf, 4 * nf, 3)
-            self.pool3 = nn.MaxPool2d(2)
-            self.dropout3 = nn.Dropout2d(p=0.5)
-            self.conv7 = BasicConv2d(4 * nf, 8 * nf, 3)
-            self.dropout4 = nn.Dropout2d(p=0.5)
-            self.conv8 = BasicConv2d(8 * nf, 8 * nf, 3)
-            self.dropout5 = nn.Dropout2d(p=0.5)
-            self.conv9 = BasicConv2d(8 * nf, 24, 1)
-            self.global_avgpool = nn.AdaptiveAvgPool2d((1, 1))
-
-        def forward(self, x):
-            x = self.dropout1(self.pool1(self.conv2(self.conv1(x))))
-            x = self.dropout2(self.pool2(self.conv4(self.conv3(x))))
-            x = self.dropout3(self.pool3(self.conv6(self.conv5(x))))
-            x = self.dropout4(self.conv7(x))
-            x = self.dropout5(self.conv8(x))
-            x = self.conv9(x)
-            return torch.flatten(self.global_avgpool(x), 1)
-
-    model_path = Path("/tmp/qmp3-keynet-cnn.pt")
-    valid = False
-    if model_path.exists():
-        try:
-            data = model_path.read_bytes()
-            git_sha = hashlib.sha1(
-                b"blob " + str(len(data)).encode("ascii") + b"\0" + data
-            ).hexdigest()
-            valid = git_sha == _KEYNET_GIT_BLOB_SHA1
-        except OSError:
-            valid = False
-    if not valid:
-        model_path.unlink(missing_ok=True)
-        request = urllib.request.Request(
-            _KEYNET_URL, headers={"User-Agent": "Qmp3-KeyAnalyzer/1.0"}
-        )
-        with urllib.request.urlopen(request, timeout=25) as response:
-            data = response.read()
-        git_sha = hashlib.sha1(
-            b"blob " + str(len(data)).encode("ascii") + b"\0" + data
-        ).hexdigest()
-        if git_sha != _KEYNET_GIT_BLOB_SHA1:
-            raise RuntimeError("KeyNet checkpoint checksum mismatch")
-        model_path.write_bytes(data)
-
-    torch.set_num_threads(2)
-    model = KeyNet()
-    state = torch.load(str(model_path), map_location="cpu", weights_only=True)
-    model.load_state_dict(state, strict=True)
-    model.eval()
-    _KEYNET_MODEL = model
-    logging.info("KEYNET_CNN loaded pretrained 24-class model; checkpoint verified")
-    return _KEYNET_MODEL
-
-
-def _key_analysis(sections: list[np.ndarray]) -> tuple[str, str, list[dict], str]:
-    """Estimate key with Essentia HPCP/chroma and established tonal profiles.
-
-    EDM/Beatport-derived profiles are emphasized for beat-oriented material;
-    Temperley and Krumhansl provide independent classical-profile checks.
-    Each profile votes once per excerpt, preventing a single profile family
-    from dominating simply because it emits many correlated measurements.
-    """
-    audio = np.concatenate(sections).astype(np.float32) if sections else np.array([], dtype=np.float32)
-    if len(audio) < int(8.0 * SR):
-        return "не определена", "слишком короткий фрагмент для анализа тональности", [], ""
-
-    # Analyze the whole track plus up to three evenly distributed excerpts.
-    # This preserves global context while checking whether the tonic is stable.
-    width = min(len(audio), int(30.0 * SR))
-    if width == len(audio):
-        excerpts = [audio]
-    else:
-        last = len(audio) - width
-        starts = sorted(set((0, last // 2, last)))
-        excerpts = [audio[pos:pos + width] for pos in starts]
-    analysis_audio = [audio] + excerpts
-
-    # These are documented Essentia Key profile types. EDMA is optimized for
-    # electronic dance music; BRAW/BGATE are derived from Beatport material.
-    profile_weights = {
-        "edma": 0.40,
-        "bgate": 0.175,
-        "braw": 0.175,
-        "temperley": 0.125,
-        "krumhansl": 0.125,
-    }
-
-    try:
-        profile_votes: dict[str, dict[str, float]] = {}
-        diagnostics = []
-        for profile, profile_weight in profile_weights.items():
-            extractor = es.KeyExtractor(
-                profileType=profile,
-                averageDetuningCorrection=True,
-                frameSize=4096,
-                hopSize=2048,
-                hpcpSize=36,
-                maximumSpectralPeaks=60,
-                maxFrequency=3500.0,
-                windowType="hann",
-            )
-            counts: dict[str, int] = {}
-            profile_results = []
-            for excerpt_index, excerpt in enumerate(analysis_audio):
-                key_note, scale, strength = extractor(excerpt.astype(np.float32))
-                note = _key_name(str(key_note))
-                mode = str(scale).lower()
-                if mode not in ("major", "minor"):
-                    continue
-                canonical = f"{note} {mode}"
-                counts[canonical] = counts.get(canonical, 0) + 1
-                strength_value = float(strength)
-                profile_results.append({
-                    "excerpt": excerpt_index,
-                    "key": canonical,
-                    "strength": round(strength_value, 5),
-                })
-
-            if not counts:
-                continue
-            total = float(len(profile_results))
-            profile_votes[profile] = {
-                key: count / total for key, count in counts.items()
-            }
-            diagnostics.append({
-                "profile": profile,
-                "weight": profile_weight,
-                "results": profile_results,
-                "winner": max(counts, key=counts.get),
-                "agreement": round(max(counts.values()) / total, 4),
-            })
-
-        if not profile_votes:
-            return "не определена", "Essentia не смогла извлечь устойчивую хромаграмму", [], ""
-
-        # Weighted, profile-balanced consensus across all 24 key/mode labels.
-        combined: dict[str, float] = {}
-        for profile, votes in profile_votes.items():
-            weight = profile_weights[profile]
-            for key, fraction in votes.items():
-                combined[key] = combined.get(key, 0.0) + weight * fraction
-
-        ranked = sorted(combined.items(), key=lambda item: item[1], reverse=True)
-        winner, winner_score = ranked[0]
-        second_score = ranked[1][1] if len(ranked) > 1 else 0.0
-        margin = winner_score - second_score
-
-        note, mode = winner.split()
-        relative_note = PITCH_NAMES[
-            (PITCH_NAMES.index(_key_name(note)) + (3 if mode == "minor" else 9)) % 12
-        ]
-        relative_mode = "major" if mode == "minor" else "minor"
-        relative_key = f"{relative_note} {relative_mode}"
-
-        diagnostics.append({
-            "engine": "Essentia HPCP/Chroma multi-profile consensus",
-            "profiles_used": list(profile_votes),
-            "winner": winner,
-            "score": round(float(winner_score), 5),
-            "margin": round(float(margin), 5),
-            "top3": [
-                {"key": key, "score": round(float(score), 5)}
-                for key, score in ranked[:3]
-            ],
-            "excerpt_count": len(analysis_audio),
-        })
-        logging.info(
-            "KEY_ESSENTIA_HPCP winner=%s score=%.5f margin=%.5f profiles=%s top3=%s",
-            winner, winner_score, margin, list(profile_votes), ranked[:3],
-        )
-
-        if len(profile_votes) < 4 or winner_score < 0.40 or margin < 0.10:
-            confidence = "требуется проверка — профили не согласны по тональному центру"
-        elif winner_score >= 0.65 and margin >= 0.22:
-            confidence = "высокая — EDM/Beatport и классические профили согласны"
-        else:
-            confidence = "умеренная — большинство тональных профилей поддерживает результат"
-        return winner, confidence, diagnostics, relative_key
-
-    except Exception as exc:
-        logging.exception("ESSENTIA_HPCP_KEY failed")
-        return "не определена", f"ошибка анализа тональности: {type(exc).__name__}", [], ""
-
 def analyze_audio_detailed(audio_path: str) -> dict:
     wav = Path(audio_path).with_suffix(".qmp3_essentia.wav")
     try:
@@ -599,7 +343,7 @@ def analyze_audio_detailed(audio_path: str) -> dict:
 
         sections = _sections(audio)
         bpm, bpm_confidence, tempo_hypotheses, candidates = _tempo_analysis(sections)
-        key, key_confidence, key_hypotheses, relative_key = _key_analysis(_key_sections(audio))
+        key, key_confidence, key_hypotheses, relative_key = analyze_key(audio, SR)
 
         return {
             "bpm": float(bpm),
@@ -616,7 +360,7 @@ def analyze_audio_detailed(audio_path: str) -> dict:
             )[:30],
             "key_hypotheses": key_hypotheses,
             "candidate_count": len(candidates),
-            "engine": "BeatDL-style 40-band spectral flux + fast Essentia EDM key analysis",
+            "engine": "BeatDL-style 40-band spectral flux + local tonal-v2",
         }
     finally:
         wav.unlink(missing_ok=True)

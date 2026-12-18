@@ -1,0 +1,85 @@
+"""Small integration checks; run with the pinned models installed for CNN coverage."""
+import asyncio
+import shutil
+import tempfile
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, patch
+
+import numpy as np
+from scipy.io.wavfile import write
+
+from bot import analyze_telegram_audio, handle_text, format_key_result
+from key_analyzer import analyze_key, _relative, KEYS
+
+SR=44100
+
+
+def fixture():
+    """An unambiguous A-minor beat: A-C-E, steady low A, quiet percussion."""
+    t=np.arange(12*SR)/SR
+    root=.28*np.sin(2*np.pi*55*t)
+    chord=sum(.095*np.sin(2*np.pi*f*t)+.035*np.sin(4*np.pi*f*t)
+              for f in (220,261.6256,329.6276))
+    beat_t=t % (60/137)
+    knock=.13*np.sin(2*np.pi*48*beat_t)*np.exp(-beat_t*43)
+    return (np.tanh(root+chord+knock)*26000).astype(np.int16)
+
+
+class Tonality(unittest.TestCase):
+    def test_refuses_noise_and_one_note(self):
+        t=np.arange(9*SR)/SR
+        clips=[np.zeros_like(t),np.random.default_rng(42).normal(0,.15,t.size),.2*np.sin(2*np.pi*110*t)]
+        for audio in clips:
+            with self.subTest(peak=float(np.max(abs(audio)))):
+                key,why,_,other=analyze_key(audio.astype(np.float32),SR)
+                self.assertEqual(key,"не определена")
+                self.assertEqual(other,"")
+
+    def test_relative_pair_is_a_different_mode_not_an_enharmonic_alias(self):
+        for i,k in enumerate(KEYS):
+            j=_relative(i)
+            self.assertEqual(_relative(j),i)
+            self.assertNotEqual(KEYS[j].split()[1],k.split()[1])
+        self.assertEqual(KEYS[_relative(KEYS.index("G minor"))],"A# major")
+        self.assertEqual(KEYS[_relative(KEYS.index("A minor"))],"C major")
+
+    def test_key_message_has_no_empty_alternative_or_internal_rating(self):
+        line=format_key_result({"key":"A# minor","relative_key":"","key_confidence":"требуется проверка"})
+        self.assertEqual(line,"🎹 Вероятная тональность: B♭ minor")
+        line=format_key_result({"key":"A minor","relative_key":"C major"})
+        self.assertIn("Близкий вариант: C major",line)
+
+    def test_uploaded_audio_and_post_conversion_use_same_key_estimator(self):
+        async def exercise(path):
+            src=Path(path)
+            async def copy_file(custom_path):
+                shutil.copyfile(src,custom_path)
+            status=SimpleNamespace(edit_text=AsyncMock(),delete=AsyncMock())
+            msg=SimpleNamespace(audio=SimpleNamespace(file_name="key-test.wav",file_size=src.stat().st_size,file_id="local"),
+                voice=None,document=None,reply_text=AsyncMock(return_value=status),reply_audio=AsyncMock(),
+                text="https://youtu.be/0123456789A",chat_id=1)
+            transport=SimpleNamespace(get_file=AsyncMock(return_value=SimpleNamespace(download_to_drive=copy_file)),
+                send_chat_action=AsyncMock())
+            context=SimpleNamespace(bot=transport,user_data={})
+            update=SimpleNamespace(effective_message=msg)
+            await analyze_telegram_audio(update,context)
+            upload=status.edit_text.await_args.args[0]
+            self.assertIn("Тональность: A minor",upload)
+            self.assertNotIn("Близкий вариант",upload)
+            self.assertIn("BPM:",upload)
+
+            with patch("bot.download_mp3",return_value=(str(src),"local","test",None)):
+                await handle_text(update,context)
+            msg.reply_audio.assert_awaited_once()
+            output=[c.args[0] for c in msg.reply_text.await_args_list if c.args and "Тональность: " in c.args[0]]
+            self.assertEqual(len(output),1)
+            self.assertIn("Тональность: A minor",output[0])
+            self.assertEqual(upload.split("🥁 BPM: ")[1].splitlines()[0],
+                             output[0].split("🥁 BPM: ")[1].splitlines()[0])
+
+        with tempfile.TemporaryDirectory() as folder:
+            audiofile=Path(folder)/"A-minor.wav"
+            write(audiofile,SR,fixture())
+            asyncio.run(exercise(audiofile))

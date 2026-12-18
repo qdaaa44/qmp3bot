@@ -27,5 +27,16 @@ RUN git clone --depth 1 --branch 2.0.2 https://github.com/Brainicism/bgutil-ytdl
     && npx tsc
 
 COPY . .
+# Pin the MIT-distributed model at build time (never download as part of a user request).
+RUN mkdir -p /app/models \
+    && curl --fail --location --retry 2 --max-time 60 \
+       https://raw.githubusercontent.com/rekordcloud/openkeyscan-analyzer/6a2915f43b3bf2c825ddf508e2a703ffd4df8fb6/checkpoints/openkeyscan2.pt \
+       --output /app/models/openkeyscan2.pt \
+    && echo '4f73d5082a4977a9fa1f0c441318b07c127b36f0e654ad984a30cbcde206cbe7  /app/models/openkeyscan2.pt' | sha256sum --check \
+    && curl --fail --location --retry 2 --max-time 60 \
+       https://raw.githubusercontent.com/rekordcloud/openkeyscan-analyzer/6a2915f43b3bf2c825ddf508e2a703ffd4df8fb6/checkpoints/keynet.pt \
+       --output /app/models/keynet.pt \
+    && echo 'fc92072f1b9b19552ce3b74a9c8ce0cecb97633a12ae524ac0d93c05800e354e  /app/models/keynet.pt' | sha256sum --check \
+    && python -c 'from key_analyzer import _load_runtime; runtime = _load_runtime(); assert runtime and len(runtime[1]) == 2'
 RUN chmod +x /app/start.sh
 CMD ["/app/start.sh"]

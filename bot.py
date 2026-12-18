@@ -523,6 +523,25 @@ async def set_quality(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
     )
 
 
+
+def format_key_result(result: dict) -> str:
+    """Only show a second key when that alternative is supported by the audio."""
+    def readable(key: str) -> str:
+        root, sep, mode = key.partition(" ")
+        flats = {"A#": "B♭"}
+        if mode == "major":
+            flats.update({"D#": "E♭", "G#": "A♭"})
+        return flats.get(root, root) + sep + mode
+
+    weak = (result.get("relative_key") or
+            "требуется проверка" in result.get("key_confidence", ""))
+    label = "Вероятная тональность" if weak and result["key"]!="не определена" else "Тональность"
+    value = f"🎹 {label}: {readable(result['key'])}"
+    if result.get("relative_key"):
+        value += f"\n↔️ Близкий вариант: {readable(result['relative_key'])}"
+    return value
+
+
 async def analyze_telegram_audio(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     message = update.effective_message
     media = message.audio or message.voice or message.document
@@ -549,7 +568,7 @@ async def analyze_telegram_audio(update: Update, context: ContextTypes.DEFAULT_T
             tg_file = await context.bot.get_file(media.file_id)
             await tg_file.download_to_drive(custom_path=local_path)
             await status.edit_text("Файл получен. Быстро анализирую BPM и тональность… ⚡")
-            # Only the local DSP analyzer participates in BPM/key detection.
+            # User audio is analyzed locally, never passed to Gemini.
             # Gemini remains enabled for the bot's normal chat and Kьюда features.
             result = await asyncio.to_thread(analyze_audio_detailed, local_path)
 
@@ -567,9 +586,7 @@ async def analyze_telegram_audio(update: Update, context: ContextTypes.DEFAULT_T
         await status.edit_text(
             f"🎛️ Анализ Q.mp3 завершён\n\n"
             f"🥁 BPM: {result['bpm']:.0f}\n"
-            f"🎹 Тональность: {result['key']}"
-            + (f"\n↔️ Возможная относительная: {result['relative_key']}"
-               if "требуется проверка" in result["key_confidence"] else "")
+            f"{format_key_result(result)}"
         )
     except Exception:
         log.exception("Audio analysis failed")
@@ -650,7 +667,7 @@ async def handle_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
                     json.dumps(result["tempo_candidates"], ensure_ascii=False, separators=(",", ":")),
                     json.dumps(result["key_hypotheses"], ensure_ascii=False, separators=(",", ":")),
                 )
-                bpm, key = result["bpm"], result["key"]
+                bpm = result["bpm"]
             except Exception:
                 log.exception("BPM/key analysis computation failed after successful YouTube conversion")
                 notice = (
@@ -667,14 +684,7 @@ async def handle_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
                         else:
                             await asyncio.sleep(2 ** attempt)
             else:
-                relative_line = (
-                    f"\n↔️ Возможная относительная: {result['relative_key']}"
-                    if "требуется проверка" in result["key_confidence"] else ""
-                )
-                result_text = (
-                    f"🎛️ Анализ бита\n🥁 BPM: {bpm:.0f}\n🎹 Тональность: {key}"
-                    f"{relative_line}"
-                )
+                result_text = f"🎛️ Анализ бита\n🥁 BPM: {bpm:.0f}\n{format_key_result(result)}"
                 # Keep Telegram delivery errors separate from DSP/analyzer errors.
                 for attempt in range(3):
                     try:
