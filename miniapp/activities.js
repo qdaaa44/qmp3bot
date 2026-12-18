@@ -148,8 +148,8 @@
     const arm = '<g class="activity-reach"><path d="M105 132Q126 119 145 112T171 105" fill="none" stroke="#211918" stroke-width="13" stroke-linecap="round"/><path d="M105 129Q126 116 145 109T171 102" fill="none" stroke="#b99575" stroke-width="7" stroke-linecap="round"/><ellipse class="activity-hand" cx="177" cy="103" rx="8" ry="6"/></g>';
     return '<svg class="kuda-activity-art" viewBox="0 0 320 170" role="img" aria-label="' + item.title + '">'+
       '<ellipse class="prop-shadow" cx="222" cy="158" rx="92" ry="7"/>'+
-      '<g class="target-position" transform="translate(180 91) scale(.48)"><g class="target-motion">'+target+'</g></g>'+
-      '<g class="tool-position" transform="translate(130 65) scale(.48)"><g class="tool-motion">'+tool+'</g></g>'+extra+'</svg>';
+      '<g class="target-position" transform="translate(180 91) scale(.78)"><g class="target-motion">'+target+'</g></g>'+
+      '<g class="tool-position" transform="translate(130 65) scale(.78)"><g class="tool-motion">'+tool+'</g></g>'+extra+'</svg>';
   }
   const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
   let active = null, activePromise = null, lastId = "";
@@ -174,7 +174,7 @@
       scene.className = "kuda-activity-scene act-" + item.action + " act-id-" + item.id;
       const fromRight = item.spot > 60;
       scene.classList.toggle("from-right", fromRight);
-      scene.style.left = (item.spot - 26) + "%";
+      scene.style.left = (item.spot - 39) + "%";
       scene.innerHTML = art(item) + '<div class="kuda-activity-caption">' + item.title + '</div>';
       ctx.stage.classList.add("activity-running");
       const setPose = (pose) => {
