@@ -302,6 +302,16 @@
     color:#fff0c8; border-color:rgba(232,200,121,.7);
     background:rgba(38,28,17,.88);
   }
+  /* The finished food/gift is revealed only after Kuda completes its making steps. */
+  .kuda-activity-scene.act-id-make_sandwich:not([data-step="3"]) .target-position,
+  .kuda-activity-scene.act-id-hide_surprise:not([data-step="3"]) .target-position {
+    opacity:0; transform:translateY(7px) scale(.88);
+  }
+  .kuda-activity-scene.act-id-make_sandwich[data-step="3"] .target-position,
+  .kuda-activity-scene.act-id-hide_surprise[data-step="3"] .target-position {
+    opacity:1; transform:translateY(0) scale(1);
+    transition:opacity .45s ease, transform .45s ease;
+  }
   .kuda-activity-scene.completed .target-motion { animation:prop-glow .7s ease-in-out 2; }
   .kuda-activity-art .prop-shadow { fill:#090606; opacity:.38; filter:blur(3px); }
   .kuda-activity-art .prop-stroke { stroke:#281b17; stroke-width:3; stroke-linejoin:round; stroke-linecap:round; }
