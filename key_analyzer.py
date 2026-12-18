@@ -164,6 +164,18 @@ def rank_keys(features, cnn, seconds):
     return final, dsp, network
 
 
+def _apply_profile_tiebreak(scores, prior, *, has_network) -> bool:
+    """Use the legacy profile to break tonic ties, not to reverse the fused mode."""
+    if prior not in KEYS:
+        return False
+    winner = int(np.argmax(scores))
+    candidate = KEYS.index(prior)
+    if has_network and abs(winner - candidate) == 12:
+        return False
+    scores[candidate] += .30 if has_network else .70
+    return True
+
+
 def analyze_key(audio: np.ndarray, sr: int):
     if audio.ndim != 1 or audio.size < 8*sr:
         return "не определена", "слишком короткий фрагмент для анализа тональности", [], ""
@@ -184,14 +196,14 @@ def analyze_key(audio: np.ndarray, sr: int):
     final, dsp, network = rank_keys(features, cnn, audio.size/sr)
     ordered = np.argsort(-final, kind="stable")
     prior = ""
+    prior_applied = False
     if sr==44100 and audio.size>20*sr and (network is None or final[ordered[0]]-final[ordered[1]]<=.30):
         # The old HPCP recipe remains useful on close calls. It doesn't get a
         # veto: a .30 bonus can only move a candidate that was already close.
         from legacy_key import profile_key
         prior=profile_key(windows(audio,sr,30.0) if audio.size>150*sr else [audio])[0]
-        if prior in KEYS:
-            final[KEYS.index(prior)]+=.30 if network is not None else .70
-            ordered=np.argsort(-final,kind="stable")
+        prior_applied = _apply_profile_tiebreak(final, prior, has_network=network is not None)
+        ordered=np.argsort(-final,kind="stable")
     top, runner = map(int, ordered[:2])
     margin = float(final[top]-final[runner])
     agreement = int(np.sum(np.argmax(_standard(cnn,axis=-1).mean(axis=1),axis=1)==top)) if network is not None else 0
@@ -207,7 +219,8 @@ def analyze_key(audio: np.ndarray, sr: int):
         confidence = "тональный центр оценён по доступным фрагментам"
     diagnostics = [{
         "engine": "tonal-v2", "model": "openkeyscan-ensemble" if network is not None else "dsp-only",
-        "model_count": int(cnn.shape[1]) if network is not None else 0, "profile_tiebreak": prior,
+        "model_count": int(cnn.shape[1]) if network is not None else 0,
+        "profile_tiebreak": prior, "profile_applied": prior_applied,
         "model_windows": len(cnn) if network is not None else 0, "matching_windows": agreement,
         "dsp_winner": KEYS[int(np.argmax(dsp))], "margin": round(margin, 5),
         "top": [{"key": KEYS[i], "score": round(float(final[i]),5)} for i in ordered[:3]],

@@ -11,7 +11,7 @@ import numpy as np
 from scipy.io.wavfile import write
 
 from bot import analyze_telegram_audio, handle_text, format_key_result
-from key_analyzer import analyze_key, _relative, KEYS
+from key_analyzer import analyze_key, _apply_profile_tiebreak, _relative, KEYS
 
 SR=44100
 
@@ -44,6 +44,24 @@ class Tonality(unittest.TestCase):
             self.assertNotEqual(KEYS[j].split()[1],k.split()[1])
         self.assertEqual(KEYS[_relative(KEYS.index("G minor"))],"A# major")
         self.assertEqual(KEYS[_relative(KEYS.index("A minor"))],"C major")
+
+    def test_legacy_profile_cannot_flip_fused_mode_for_same_tonic(self):
+        for tonic in range(12):
+            for winner, candidate in ((tonic, tonic + 12), (tonic + 12, tonic)):
+                with self.subTest(winner=KEYS[winner]):
+                    scores = np.zeros(24)
+                    scores[winner], scores[candidate] = 2.6, 2.35
+                    _apply_profile_tiebreak(scores, KEYS[candidate], has_network=True)
+                    self.assertEqual(int(np.argmax(scores)), winner)
+                    self.assertEqual(scores[candidate], 2.35)
+                    _apply_profile_tiebreak(scores, KEYS[candidate], has_network=False)
+                    self.assertEqual(int(np.argmax(scores)), candidate)
+
+    def test_legacy_profile_can_still_break_a_tonic_tie(self):
+        scores = np.zeros(24)
+        scores[0], scores[7] = 2.6, 2.35
+        _apply_profile_tiebreak(scores, KEYS[7], has_network=True)
+        self.assertEqual(int(np.argmax(scores)), 7)
 
     def test_key_message_has_no_empty_alternative_or_internal_rating(self):
         line=format_key_result({"key":"A# minor","relative_key":"","key_confidence":"требуется проверка"})

@@ -21,3 +21,25 @@ includes excerpts which may not have the same local key as the complete song.
 No FMA or GiantSteps audio is committed to this repository. Validation also
 exercised three generated beat families transposed through all 24 keys
 (60/72 exact), silence, broadband noise, and a single sustained pitch.
+
+## Parallel-mode fallback check
+
+The old profile tiebreak no longer reverses the mode of the same tonic
+when fused network and DSP scores exist. Its tonic tiebreak and the
+DSP-only fallback are unchanged. During analysis of WavGrind Crown's
+"Edition", the fused score ranked B minor first, but the old profile
+overturned it to B major. The original WAV now returns B minor, consistent
+with the source MIDI. The two Telegram handler paths were exercised with
+the real WAV decoder and models; transport and downloading were mocked.
+
+| Labeled audio | Previous exact | Updated exact |
+| --- | ---: | ---: |
+| FMAK hip-hop (110) | 68 | 69 |
+| NDA loops (36) | 23 | 23 |
+| Hit Bakerz producer-labeled beats (26) | 15 | 16 |
+| Other clips with source MIDI, excluding Edition (24) | 18 | 18 |
+
+These counts compare the first answer to the published annotations;
+some source filenames disagree with their MIDI, and Edition is a
+regression case, not an independent scored sample. No new audio,
+checkpoints, dependencies, BPM logic, or Mini App assets are shipped.
