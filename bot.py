@@ -12,7 +12,6 @@ import yt_dlp
 from PIL import Image
 from music_analyzer import analyze_audio_detailed
 from mix_enhancer import enhance_loud
-from soundcloud_mp3 import is_soundcloud_url, soundcloud_link, uploaded_mp3_command, maybe_convert_pending
 from kuda_web import kuda_button, start_kuda_server, public_url
 from kuda_pet import (
     default_pet_state, apply_time_passed, do_action,
@@ -392,7 +391,7 @@ def download_mp3(url: str, folder_name: str, bitrate: str):
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     context.user_data["bitrate"] = DEFAULT_BITRATE
     caption = (
-        "🎧 YouTube → MP3. SoundCloud → открыть трек.\n"
+        "🎧 Скачивай треки с YouTube в MP3.\n"
         "🎛️ Отправляй бит — определю BPM и тональность.\n\n"
         "Выбирай, что будем делать:"
     )
@@ -411,7 +410,7 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
     await query.answer()
     action = query.data.split(":", 1)[1]
     if action == "download":
-        await query.message.reply_text("🎧 Пришли ссылку YouTube для MP3 или SoundCloud для скачивания у автора. Уже есть аудиофайл? Используй /mp3.")
+        await query.message.reply_text("🎧 Пришли ссылку на YouTube — я подготовлю MP3.")
     elif action == "analyze":
         await query.message.reply_text("🎛️ Отправь аудиофайл (MP3, WAV, M4A, OGG, FLAC или AAC) — определю BPM и тональность.")
     elif action == "loud":
@@ -434,8 +433,6 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
 async def help_command_from_message(message) -> None:
     await message.reply_text(
         "YouTube-ссылка — конвертация в MP3.\n"
-        "SoundCloud-ссылка — открыть трек для официального скачивания.\n"
-        "/mp3 — сохранить присланный аудиофайл как MP3.\n"
         "Аудиофайл (MP3, WAV, M4A, OGG, FLAC) — анализ BPM и тональности.\n"
         "LOUD MIX: нажми кнопку в меню или отправь /loud, затем пришли демку.\n"
         "Команда /cancel отменяет ожидание файла.\n"
@@ -460,7 +457,6 @@ async def loud_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
 
 async def cancel_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     context.user_data.pop("awaiting_loud_mix", None)
-    context.user_data.pop("file_mp3_pending", None)
     await update.effective_message.reply_text("Окей, обработку отменил.")
 
 
@@ -556,9 +552,6 @@ async def analyze_telegram_audio(update: Update, context: ContextTypes.DEFAULT_T
         await process_loud_mix(message, context, media)
         return
 
-    if await maybe_convert_pending(message, context, media):
-        return
-
     filename = getattr(media, "file_name", None) or "beat_audio"
     suffix = Path(filename).suffix.lower()
     if message.document and suffix not in {".mp3", ".wav", ".m4a", ".ogg", ".flac", ".aac"}:
@@ -610,10 +603,7 @@ async def handle_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
         return
     url = match.group(0).rstrip(").,!?]")
     if not is_youtube_url(url):
-        if is_soundcloud_url(url):
-            await soundcloud_link(message, url)
-            return
-        await message.reply_text("Поддерживаются ссылки YouTube и SoundCloud.")
+        await message.reply_text("Пока поддерживаются ссылки только на YouTube.")
         return
 
     bitrate = context.user_data.get("bitrate", DEFAULT_BITRATE)
@@ -834,7 +824,6 @@ def main() -> None:
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("help", help_command))
     app.add_handler(CommandHandler("quality", quality_command))
-    app.add_handler(CommandHandler("mp3", uploaded_mp3_command))
     app.add_handler(CommandHandler("loud", loud_command))
     app.add_handler(CommandHandler("cancel", cancel_command))
     app.add_handler(CommandHandler("resetai", reset_ai_chat))
