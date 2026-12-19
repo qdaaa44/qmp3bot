@@ -5,6 +5,8 @@ import os
 import re
 import subprocess
 import tempfile
+from dataclasses import dataclass, field
+from time import monotonic
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -607,122 +609,131 @@ async def handle_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
         return
 
     bitrate = context.user_data.get("bitrate", DEFAULT_BITRATE)
-    status = await message.reply_text(f"Получил ссылку. Готовлю MP3 ({bitrate} kbps)… 🎧")
+    application = context.application
+    jobs = application.bot_data.get("youtube_jobs")
+    if jobs is None:
+        jobs = application.bot_data["youtube_jobs"] = YoutubeJobs()
+    key = message.chat_id
+    if sum(jobs.pending.values()) >= 8 or jobs.pending.get(key, 0) >= 2:
+        await message.reply_text("Очередь уже заполнена. Дождись одного MP3 и пришли ссылку ещё раз.")
+        return
+    jobs.pending[key] = jobs.pending.get(key, 0) + 1
+    application.create_task(run_youtube_job(message, url, bitrate, jobs, monotonic()), update=update)
 
-    async def safe_status_edit(text: str) -> bool:
-        # Telegram may briefly be unreachable; status updates must never abort
-        # a successful conversion or audio upload.
-        for attempt in range(3):
-            try:
-                await status.edit_text(text, read_timeout=20, write_timeout=20, connect_timeout=10)
-                return True
-            except Exception:
-                if attempt == 2:
-                    log.warning("Telegram status edit failed; continuing job without status update", exc_info=True)
-                else:
-                    await asyncio.sleep(1 + attempt)
-        return False
 
+@dataclass
+class YoutubeJobs:
+    pending: dict[int, int] = field(default_factory=dict)
+    downloads: asyncio.Semaphore = field(default_factory=lambda: asyncio.Semaphore(2))
+    analyses: asyncio.Semaphore = field(default_factory=lambda: asyncio.Semaphore(1))
+
+
+async def youtube_status(message, bitrate):
     try:
-        await context.bot.send_chat_action(
-            message.chat_id, ChatAction.UPLOAD_DOCUMENT,
-            read_timeout=20, write_timeout=20, connect_timeout=10
+        # Keep progress notification outside the MP3 critical path.
+        return await asyncio.wait_for(
+            message.reply_text(f"Получил ссылку. Готовлю MP3 ({bitrate} kbps)… 🎧"),
+            timeout=4,
         )
-    except Exception:
-        log.warning("Telegram upload chat action failed; continuing conversion", exc_info=True)
+    except Exception as exc:
+        log.info("YT_JOB_STATUS_UNAVAILABLE error=%s", type(exc).__name__)
+        return None
 
-    # Конвертация и анализ разделены: сбой BPM не должен блокировать готовый MP3.
+
+async def run_youtube_job(message, url, bitrate, jobs, requested_at):
+    status_task = asyncio.create_task(youtube_status(message, bitrate))
+    status = None
+    delivered = False
     try:
         with tempfile.TemporaryDirectory(prefix="qmp3_") as folder:
-            path, title, performer, thumbnail_path = await asyncio.to_thread(
-                download_mp3, url, folder, bitrate
-            )
-
-            await safe_status_edit("MP3 готов. Отправляю файл… 🎧")
-            with open(path, "rb") as audio:
-                if thumbnail_path:
-                    with open(thumbnail_path, "rb") as thumbnail:
-                        await message.reply_audio(
-                            audio=audio, title=title, performer=performer,
-                            thumbnail=thumbnail, filename="Q.mp3",
-                            read_timeout=120, write_timeout=120, connect_timeout=30,
-                        )
-                else:
-                    await message.reply_audio(
-                        audio=audio, title=title, performer=performer, filename="Q.mp3",
-                        read_timeout=120, write_timeout=120, connect_timeout=30,
-                    )
-
-            await safe_status_edit("MP3 отправлен. Теперь отдельно определяю BPM и тональность… ⚡")
-            try:
-                result = await asyncio.to_thread(analyze_audio_detailed, path)
+            async with jobs.downloads:
+                started = monotonic()
+                path, title, performer, thumbnail_path = await asyncio.to_thread(
+                    download_mp3, url, folder, bitrate
+                )
                 log.info(
-                    "DSP_DIAGNOSTICS source=youtube_mp3 result=%s tempo_top=%s tempo_candidates=%s key_top=%s",
-                    json.dumps({"bpm": result["bpm"], "key": result["key"],
-                                "bpm_confidence": result["bpm_confidence"],
-                                "key_confidence": result["key_confidence"],
-                                "candidate_count": result["candidate_count"]},
-                               ensure_ascii=False, separators=(",", ":")),
-                    json.dumps(result["tempo_hypotheses"], ensure_ascii=False, separators=(",", ":")),
-                    json.dumps(result["tempo_candidates"], ensure_ascii=False, separators=(",", ":")),
-                    json.dumps(result["key_hypotheses"], ensure_ascii=False, separators=(",", ":")),
+                    "YT_JOB_CONVERTED queue_s=%.2f convert_s=%.2f size_bytes=%d",
+                    started - requested_at, monotonic() - started, Path(path).stat().st_size,
                 )
-                bpm = result["bpm"]
-            except Exception:
-                log.exception("BPM/key analysis computation failed after successful YouTube conversion")
-                notice = (
-                    "✅ MP3 успешно готов и отправлен. Но сам расчёт BPM/тональности не удался — "
-                    "конвертация при этом не пострадала. Можешь прислать аудио отдельно для повторного анализа."
-                )
-                for attempt in range(3):
-                    try:
-                        await message.reply_text(notice, read_timeout=30, write_timeout=30, connect_timeout=15)
-                        break
-                    except Exception:
-                        if attempt == 2:
-                            log.exception("Could not deliver BPM/key analysis failure notice to Telegram")
-                        else:
-                            await asyncio.sleep(2 ** attempt)
-            else:
-                result_text = f"🎛️ Анализ бита\n🥁 BPM: {bpm:.0f}\n{format_key_result(result)}"
-                # Keep Telegram delivery errors separate from DSP/analyzer errors.
-                for attempt in range(3):
-                    try:
-                        await message.reply_text(
-                            result_text, read_timeout=30, write_timeout=30, connect_timeout=15
-                        )
-                        break
-                    except Exception:
-                        if attempt == 2:
-                            log.exception("BPM/key was calculated, but Telegram delivery failed after retries")
-                        else:
-                            await asyncio.sleep(2 ** attempt)
 
-        try:
-            await status.delete()
-        except Exception:
-            log.warning("Telegram status deletion failed; job already completed", exc_info=True)
+            async def analyze():
+                async with jobs.analyses:
+                    return await asyncio.to_thread(analyze_audio_detailed, path)
+
+            analysis_task = asyncio.create_task(analyze())
+            upload_started = monotonic()
+            try:
+                with open(path, "rb") as audio:
+                    send_options = dict(audio=audio, title=title, performer=performer, filename="Q.mp3",
+                                        read_timeout=120, write_timeout=120, connect_timeout=30)
+                    if thumbnail_path:
+                        with open(thumbnail_path, "rb") as thumbnail:
+                            await message.reply_audio(thumbnail=thumbnail, **send_options)
+                    else:
+                        await message.reply_audio(**send_options)
+                delivered = True
+                log.info("YT_JOB_MP3_SENT upload_s=%.2f total_s=%.2f",
+                         monotonic() - upload_started, monotonic() - requested_at)
+            finally:
+                # The decoder may be reading the file even when Telegram upload
+                # fails. Keep the temporary directory until decoding stops.
+                result, = await asyncio.gather(analysis_task, return_exceptions=True)
+
+            if isinstance(result, BaseException):
+                log.warning("YT_JOB_ANALYSIS_FAILED error=%s", type(result).__name__)
+                result_text = (
+                    "✅ MP3 готов и отправлен, но BPM и тональность определить не удалось. "
+                    "Можешь прислать аудио отдельно для повторного анализа."
+                )
+            else:
+                log.info("DSP_DIAGNOSTICS source=youtube_mp3 result=%s tempo_top=%s tempo_candidates=%s key_top=%s",
+                         json.dumps({"bpm": result["bpm"], "key": result["key"],
+                                     "bpm_confidence": result["bpm_confidence"],
+                                     "key_confidence": result["key_confidence"],
+                                     "candidate_count": result["candidate_count"]},
+                                    ensure_ascii=False, separators=(",", ":")),
+                         json.dumps(result["tempo_hypotheses"], ensure_ascii=False, separators=(",", ":")),
+                         json.dumps(result["tempo_candidates"], ensure_ascii=False, separators=(",", ":")),
+                         json.dumps(result["key_hypotheses"], ensure_ascii=False, separators=(",", ":")))
+                result_text = f"🎛️ Анализ бита\n🥁 BPM: {result['bpm']:.0f}\n{format_key_result(result)}"
+            log.info("YT_JOB_ANALYSIS_READY total_s=%.2f", monotonic() - requested_at)
+            for attempt in range(3):
+                try:
+                    await message.reply_text(result_text, read_timeout=30, write_timeout=30, connect_timeout=15)
+                    break
+                except Exception as exc:
+                    if attempt == 2:
+                        log.warning("YT_JOB_RESULT_DELIVERY_FAILED error=%s", type(exc).__name__)
+                    else:
+                        await asyncio.sleep(2 ** attempt)
     except Exception as exc:
-        # yt-dlp may include full cookie rows and values in Netscape parse errors.
-        # Never echo those secrets into Railway logs or Telegram messages.
-        raw_error = str(exc)
-        cookie_parse_error = "invalid Netscape format" in raw_error or "failed to load cookies" in raw_error
-        if cookie_parse_error:
-            log.error("YouTube cookie file was rejected; sensitive parser details suppressed.")
-            detail = "Файл cookies отклонён из-за формата. Секретные данные скрыты."
-        else:
-            log.exception("YouTube conversion or Telegram audio upload failed")
-            detail = raw_error.strip().replace("\n", " ")[:220]
-        suffix = f"\nПодробность: {detail}" if detail else ""
+        # Exception strings may contain authentication material; log only the type.
+        log.warning("YT_JOB_FAILED stage=%s error=%s", "after_upload" if delivered else "mp3", type(exc).__name__)
+        status = await status_task
+        notice = ("MP3 отправлен, но не удалось показать результат анализа." if delivered else
+                  "Не удалось скачать или отправить MP3. Попробуй прислать ссылку ещё раз.")
         try:
-            await status.edit_text(
-                "Не удалось скачать или отправить MP3. Это уже ошибка конвертации/загрузки, "
-                "а не BPM-анализ." + suffix
-            )
-        except Exception:
-            await message.reply_text(
-                "Не удалось скачать или отправить MP3. Проверь логи Railway для точной причины." + suffix
-            )
+            if status is not None:
+                await status.edit_text(notice, read_timeout=10, connect_timeout=5)
+            else:
+                await message.reply_text(notice, read_timeout=10, connect_timeout=5)
+        except Exception as notify_error:
+            log.warning("YT_JOB_FAILURE_NOTICE_UNAVAILABLE error=%s", type(notify_error).__name__)
+    finally:
+        try:
+            if delivered:
+                status = await status_task
+                if status is not None:
+                    try:
+                        await asyncio.wait_for(status.delete(), timeout=4)
+                    except Exception:
+                        pass
+        finally:
+            remaining = jobs.pending[message.chat_id] - 1
+            if remaining:
+                jobs.pending[message.chat_id] = remaining
+            else:
+                del jobs.pending[message.chat_id]
 
 
 # ==================== КЬЮДА — ИИ-питомец ====================

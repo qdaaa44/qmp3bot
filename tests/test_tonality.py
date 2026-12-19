@@ -99,7 +99,9 @@ class Tonality(unittest.TestCase):
                 text="https://youtu.be/0123456789A",chat_id=1)
             transport=SimpleNamespace(get_file=AsyncMock(return_value=SimpleNamespace(download_to_drive=copy_file)),
                 send_chat_action=AsyncMock())
-            context=SimpleNamespace(bot=transport,user_data={})
+            tasks=[]
+            app=SimpleNamespace(bot_data={}, create_task=lambda coro, **_: tasks.append(asyncio.create_task(coro)))
+            context=SimpleNamespace(bot=transport,user_data={},application=app)
             update=SimpleNamespace(effective_message=msg)
             await analyze_telegram_audio(update,context)
             upload=status.edit_text.await_args.args[0]
@@ -109,6 +111,7 @@ class Tonality(unittest.TestCase):
 
             with patch("bot.download_mp3",return_value=(str(src),"local","test",None)):
                 await handle_text(update,context)
+                await asyncio.gather(*tasks)
             msg.reply_audio.assert_awaited_once()
             output=[c.args[0] for c in msg.reply_text.await_args_list if c.args and "Тональность: " in c.args[0]]
             self.assertEqual(len(output),1)
