@@ -8,7 +8,7 @@ import tempfile
 from dataclasses import dataclass, field
 from time import monotonic
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 import yt_dlp
 from PIL import Image
@@ -21,6 +21,7 @@ from kuda_pet import (
 )
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update, MenuButtonWebApp, WebAppInfo
 from telegram.constants import ChatAction
+from telegram.error import BadRequest
 from telegram.ext import (
     Application, CallbackQueryHandler, CommandHandler, ContextTypes,
     MessageHandler, filters,
@@ -626,6 +627,44 @@ class YoutubeJobs:
     pending: dict[int, int] = field(default_factory=dict)
     downloads: asyncio.Semaphore = field(default_factory=lambda: asyncio.Semaphore(2))
     analyses: asyncio.Semaphore = field(default_factory=lambda: asyncio.Semaphore(1))
+    recent: dict = field(default_factory=dict)
+
+
+def recent_youtube_key(message, url, bitrate):
+    # Reuse only an ordinary single-video link already delivered in this DM.
+    sender = getattr(message, "from_user", None)
+    if getattr(getattr(message, "chat", None), "type", None) != "private" or sender is None:
+        return None
+    parsed = urlparse(url)
+    query = parse_qs(parsed.query, keep_blank_values=True)
+    if parsed.fragment or parsed.scheme != "https" or parsed.username or parsed.password:
+        return None
+    if parsed.hostname == "youtu.be" and set(query) <= {"si", "feature"}:
+        vid = parsed.path.removeprefix("/")
+    elif parsed.hostname in {"www.youtube.com", "youtube.com", "m.youtube.com"}:
+        if parsed.path == "/watch" and set(query) <= {"v", "si", "feature"} and len(query.get("v", [])) == 1:
+            vid = query["v"][0]
+        elif parsed.path.startswith("/shorts/") and set(query) <= {"si", "feature"}:
+            vid = parsed.path.removeprefix("/shorts/")
+        else:
+            return None
+    else:
+        return None
+    if parsed.netloc.lower() != parsed.hostname or not re.fullmatch(r"[a-zA-Z0-9_-]{11}", vid):
+        return None
+    return message.chat_id, sender.id, vid, bitrate
+
+
+async def deliver_youtube_analysis(message, result_text):
+    for attempt in range(3):
+        try:
+            await message.reply_text(result_text, read_timeout=30, write_timeout=30, connect_timeout=15)
+            return
+        except Exception as exc:
+            if attempt == 2:
+                log.warning("YT_JOB_RESULT_DELIVERY_FAILED error=%s", type(exc).__name__)
+            else:
+                await asyncio.sleep(2 ** attempt)
 
 
 async def youtube_status(message, bitrate):
@@ -641,10 +680,29 @@ async def youtube_status(message, bitrate):
 
 
 async def run_youtube_job(message, url, bitrate, jobs, requested_at):
-    status_task = asyncio.create_task(youtube_status(message, bitrate))
+    status_task = None
     status = None
     delivered = False
     try:
+        now = monotonic()
+        for key in [key for key, entry in jobs.recent.items() if entry[0] <= now]:
+            del jobs.recent[key]
+        cache_key = recent_youtube_key(message, url, bitrate)
+        cached = jobs.recent.get(cache_key)
+        if cached is not None:
+            _, audio_id, result_text = cached
+            try:
+                await message.reply_audio(audio=audio_id, read_timeout=20, write_timeout=20, connect_timeout=10)
+            except BadRequest:
+                # The server explicitly rejected the file reference. Rebuild normally.
+                jobs.recent.pop(cache_key, None)
+            else:
+                delivered = True
+                log.info("YT_JOB_MP3_REUSED total_s=%.2f", monotonic() - requested_at)
+                await deliver_youtube_analysis(message, result_text)
+                return
+
+        status_task = asyncio.create_task(youtube_status(message, bitrate))
         with tempfile.TemporaryDirectory(prefix="qmp3_") as folder:
             async with jobs.downloads:
                 started = monotonic()
@@ -668,9 +726,9 @@ async def run_youtube_job(message, url, bitrate, jobs, requested_at):
                                         read_timeout=120, write_timeout=120, connect_timeout=30)
                     if thumbnail_path:
                         with open(thumbnail_path, "rb") as thumbnail:
-                            await message.reply_audio(thumbnail=thumbnail, **send_options)
+                            sent = await message.reply_audio(thumbnail=thumbnail, **send_options)
                     else:
-                        await message.reply_audio(**send_options)
+                        sent = await message.reply_audio(**send_options)
                 delivered = True
                 log.info("YT_JOB_MP3_SENT upload_s=%.2f total_s=%.2f",
                          monotonic() - upload_started, monotonic() - requested_at)
@@ -697,19 +755,16 @@ async def run_youtube_job(message, url, bitrate, jobs, requested_at):
                          json.dumps(result["key_hypotheses"], ensure_ascii=False, separators=(",", ":")))
                 result_text = f"🎛️ Анализ бита\n🥁 BPM: {result['bpm']:.0f}\n{format_key_result(result)}"
             log.info("YT_JOB_ANALYSIS_READY total_s=%.2f", monotonic() - requested_at)
-            for attempt in range(3):
-                try:
-                    await message.reply_text(result_text, read_timeout=30, write_timeout=30, connect_timeout=15)
-                    break
-                except Exception as exc:
-                    if attempt == 2:
-                        log.warning("YT_JOB_RESULT_DELIVERY_FAILED error=%s", type(exc).__name__)
-                    else:
-                        await asyncio.sleep(2 ** attempt)
+            file_id = getattr(getattr(sent, "audio", None), "file_id", None)
+            if cache_key is not None and isinstance(file_id, str) and file_id and not isinstance(result, BaseException):
+                if len(jobs.recent) >= 128:
+                    jobs.recent.pop(next(iter(jobs.recent)))
+                jobs.recent[cache_key] = (monotonic() + 300, file_id, result_text)
+            await deliver_youtube_analysis(message, result_text)
     except Exception as exc:
         # Exception strings may contain authentication material; log only the type.
         log.warning("YT_JOB_FAILED stage=%s error=%s", "after_upload" if delivered else "mp3", type(exc).__name__)
-        status = await status_task
+        status = await status_task if status_task is not None else None
         notice = ("MP3 отправлен, но не удалось показать результат анализа." if delivered else
                   "Не удалось скачать или отправить MP3. Попробуй прислать ссылку ещё раз.")
         try:
@@ -721,7 +776,7 @@ async def run_youtube_job(message, url, bitrate, jobs, requested_at):
             log.warning("YT_JOB_FAILURE_NOTICE_UNAVAILABLE error=%s", type(notify_error).__name__)
     finally:
         try:
-            if delivered:
+            if delivered and status_task is not None:
                 status = await status_task
                 if status is not None:
                     try:

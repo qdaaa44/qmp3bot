@@ -95,3 +95,57 @@ class YouTubeDelivery(unittest.IsolatedAsyncioTestCase):
                  patch("bot.analyze_audio_detailed", side_effect=run_dsp):
                 await bot.run_youtube_job(msg, "https://youtu.be/0123456789A", "320", jobs, bot.monotonic())
         self.assertIn("150", msg.reply_text.await_args.args[0])
+
+    async def test_repeat_reuses_same_file_without_downloading_or_encoding(self):
+        chat = SimpleNamespace(type="private")
+        status = SimpleNamespace(delete=AsyncMock(), edit_text=AsyncMock())
+        msg = SimpleNamespace(chat=chat, chat_id=42, from_user=SimpleNamespace(id=42),
+                              reply_text=AsyncMock(return_value=status),
+                              reply_audio=AsyncMock(return_value=SimpleNamespace(
+                                  audio=SimpleNamespace(file_id="telegram-file-id"))))
+        jobs = bot.YoutubeJobs(pending={42: 2})
+        url = "https://youtu.be/0123456789A?si=share"
+        repeat = "https://www.youtube.com/watch?v=0123456789A"
+        with tempfile.TemporaryDirectory() as folder:
+            audio = Path(folder) / "fixture.mp3"
+            audio.touch()
+            with patch("bot.download_mp3", return_value=(str(audio), "fixture", "artist", None)) as dl, \
+                 patch("bot.analyze_audio_detailed", return_value=analysis_result()) as analyze:
+                await bot.run_youtube_job(msg, url, "320", jobs, bot.monotonic())
+                await bot.run_youtube_job(msg, repeat, "320", jobs, bot.monotonic())
+            dl.assert_called_once()
+            analyze.assert_called_once()
+        self.assertEqual(msg.reply_audio.await_args.kwargs["audio"], "telegram-file-id")
+        self.assertEqual(jobs.pending, {})
+
+        good = bot.recent_youtube_key(msg, repeat, "320")
+        self.assertNotEqual(good, bot.recent_youtube_key(msg, repeat, "128"))
+        self.assertIsNone(bot.recent_youtube_key(msg, repeat + "&t=10", "320"))
+        self.assertIsNone(bot.recent_youtube_key(msg, repeat + "&list=playlist", "320"))
+        msg.from_user.id = 43
+        self.assertNotEqual(good, bot.recent_youtube_key(msg, repeat, "320"))
+        msg.chat.type = "group"
+        self.assertIsNone(bot.recent_youtube_key(msg, repeat, "320"))
+
+    async def test_invalid_cached_reference_and_expiration_use_original_path(self):
+        msg = SimpleNamespace(chat=SimpleNamespace(type="private"), chat_id=42,
+                              from_user=SimpleNamespace(id=42),
+                              reply_text=AsyncMock(return_value=SimpleNamespace(delete=AsyncMock())))
+        url = "https://youtu.be/0123456789A"
+        key = bot.recent_youtube_key(msg, url, "320")
+        for age in (-1, 200):
+            jobs = bot.YoutubeJobs(pending={42: 1}, recent={key: (bot.monotonic() + age, "old", "old result")})
+            async def send(audio, **kwargs):
+                if isinstance(audio, str):
+                    raise bot.BadRequest("wrong file identifier")
+                return SimpleNamespace(audio=SimpleNamespace(file_id="new"))
+            msg.reply_audio = AsyncMock(side_effect=send)
+            with tempfile.TemporaryDirectory() as folder:
+                audio = Path(folder) / "fixture.mp3"
+                audio.touch()
+                with patch("bot.download_mp3", return_value=(str(audio), "fixture", "artist", None)) as dl, \
+                     patch("bot.analyze_audio_detailed", return_value=analysis_result()):
+                    await bot.run_youtube_job(msg, url, "320", jobs, bot.monotonic())
+                    dl.assert_called_once()
+            self.assertEqual(jobs.recent[key][1], "new")
+            self.assertEqual(msg.reply_audio.await_count, 1 if age < 0 else 2)
