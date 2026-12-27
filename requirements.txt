@@ -9,3 +9,4 @@ scipy>=1.13,<2
 bgutil-ytdlp-pot-provider==2.0.2
 essentia==2.1b6.dev1389
 torch==2.5.1+cpu
+safetensors==0.8.0

@@ -212,6 +212,36 @@ def analyze_key(audio: np.ndarray, sr: int):
         return "не определена", "нет устойчивой гармонии для выбора мажора или минора", [
             {"engine": "tonal-v2", "reason": "insufficient_tonal_evidence", "features": stats}
         ], ""
+    # Drone v2 is the chosen primary detector. Keep the existing tonal guard
+    # and the entire OpenKeyScan fallback unchanged. A runtime switch makes
+    # rollback reversible without changing BPM, conversion or handlers.
+    if os.environ.get("QMP3_KEY_ENGINE", "drone-v2").lower() != "legacy":
+        try:
+            from drone_key import predict_logits
+            final, count = predict_logits(audio, sr)
+            if final.shape != (len(KEYS),) or not np.isfinite(final).all():
+                raise ValueError("unexpected Drone v2 score shape")
+            ordered = np.argsort(-final, kind="stable")
+            top, runner = map(int, ordered[:2])
+            margin = float(final[top] - final[runner])
+            relative = _relative(top)
+            alternative = KEYS[relative] if runner == relative and margin < .48 else ""
+            confidence = (
+                "требуется проверка — близкие варианты" if alternative or margin < .32
+                else "тональный центр оценён по доступным фрагментам"
+            )
+            _, dsp, _ = rank_keys(features, None, audio.size / sr)
+            diagnostics = [{
+                "engine": "tonal-v2", "model": "drone-v2", "model_count": 1,
+                "model_windows": count, "dsp_winner": KEYS[int(np.argmax(dsp))],
+                "margin": round(margin, 5),
+                "top": [{"key": KEYS[i], "score": round(float(final[i]), 5)} for i in ordered[:3]],
+                "features": stats,
+            }]
+            log.info("TONAL_KEY_V2 model=drone-v2 key=%s margin=%.4f windows=%d", KEYS[top], margin, count)
+            return KEYS[top], confidence, diagnostics, alternative
+        except Exception:
+            log.exception("TONAL_KEY_DRONE failed; using original OpenKeyScan pipeline")
     try:
         cnn = _cnn_windows(audio, sr)
     except Exception:
@@ -259,3 +289,4 @@ def analyze_key(audio: np.ndarray, sr: int):
     log.info("TONAL_KEY_V2 model=%s key=%s margin=%.4f windows=%d",
              diagnostics[0]["model"], KEYS[top], margin, diagnostics[0]["model_windows"])
     return KEYS[top], confidence, diagnostics, alternative
+

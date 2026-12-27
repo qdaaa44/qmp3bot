@@ -38,5 +38,12 @@ RUN mkdir -p /app/models \
        --output /app/models/keynet.pt \
     && echo 'fc92072f1b9b19552ce3b74a9c8ce0cecb97633a12ae524ac0d93c05800e354e  /app/models/keynet.pt' | sha256sum --check \
     && python -c 'from key_analyzer import _load_runtime; runtime = _load_runtime(); assert runtime and len(runtime[1]) == 2'
+# Drone v2 (MIT) is the default musical-key detector. Existing models remain the fallback.
+RUN curl --fail --location --retry 2 --max-time 60 \
+       https://raw.githubusercontent.com/lvndry/drone/2c2481ca37fae2bbded615d2cf881e3774ce95e5/weights/drone-v2.safetensors \
+       --output /app/models/drone-v2.safetensors \
+    && echo 'f3badc870fd1f8c79fc0cabb4e1819d55e38a3b724ea0158a63d5b781765af97  /app/models/drone-v2.safetensors' | sha256sum --check \
+    && python -c 'from drone_key import load_runtime; assert load_runtime()'
 RUN chmod +x /app/start.sh
 CMD ["/app/start.sh"]
+
