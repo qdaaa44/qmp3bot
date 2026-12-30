@@ -34,17 +34,20 @@ class KudaBarTests(unittest.TestCase):
         for percent in (0, 19, 20, 39, 40, 59, 60, 79, 80, 99, 100):
             with self.subTest(percent=percent):
                 bar = bot.kuda_progress_bar(percent)
-                self.assertEqual(bar.count("🟥"), percent // 20)
-                self.assertEqual(bar.count("⬛"), 5 - percent // 20)
-                self.assertEqual(bar.replace("🟥", "").replace("⬛", "").replace(" ", ""), "КЬЮДА")
+                word = "КЬЮДА"
+                filled = percent // 20
+                expected = f"<b>{word[:filled]}</b>{word[filled:]}" if filled else word
+                self.assertEqual(bar, expected)
 
     def test_same_brand_for_mp3_and_analysis(self):
         audio = bot.Mp3Progress()
         analysis = bot.AnalysisProgress()
-        audio.advance(60, "Скачивание")
-        analysis.advance(40, "Анализ")
-        self.assertIn("🟥К 🟥Ь 🟥Ю ⬛Д ⬛А 60%", audio.render("320")[0])
-        self.assertIn("🟥К 🟥Ь ⬛Ю ⬛Д ⬛А 40%", analysis.render()[0])
+        audio.advance(60, "Скачивание & запись")
+        analysis.advance(40, "Анализ <файла>")
+        self.assertIn("<b>КЬЮ</b>ДА 60%", audio.render("320")[0])
+        self.assertIn("<b>КЬ</b>ЮДА 40%", analysis.render()[0])
+        self.assertIn("Скачивание &amp; запись", audio.render("320")[0])
+        self.assertIn("Анализ &lt;файла&gt;", analysis.render()[0])
 
 
 class ProgressTests(unittest.IsolatedAsyncioTestCase):
@@ -97,6 +100,8 @@ class ProgressTests(unittest.IsolatedAsyncioTestCase):
                     await asyncio.wait_for(task, 5)
         self.assertIn("100%", status.edit_text.await_args.args[0])
         self.assertEqual(msg.reply_text.await_count, 2)
+        self.assertEqual(msg.reply_text.await_args_list[0].kwargs["parse_mode"], "HTML")
+        self.assertEqual(status.edit_text.await_args.kwargs["parse_mode"], "HTML")
         self.assertEqual(jobs.pending, {})
 
     async def test_failed_upload_does_not_show_success(self):
