@@ -386,7 +386,7 @@ def download_mp3(url: str, folder_name: str, bitrate: str):
         raise RuntimeError(f"Файл больше лимита {MAX_FILE_MB} МБ.")
 
     thumbnail = prepare_thumbnail(folder, video_id)
-    title = (info.get("title") or "Q.mp3")[:64]
+    title = str(info.get("title") or video_id)
     performer = (info.get("artist") or info.get("channel") or info.get("uploader") or "YouTube")[:64]
     return str(mp3_path), title, performer, str(thumbnail) if thumbnail else None
 
@@ -679,6 +679,27 @@ async def youtube_status(message, bitrate):
         return None
 
 
+def original_mp3_filename(title: str) -> str:
+    """Preserve the supplied title for a saved MP3, including Unicode."""
+    # Windows cannot save these characters; use visually equivalent forms.
+    stem = str(title or "audio").translate(str.maketrans({
+        '<': '＜', '>': '＞', ':': '：', '"': '＂', '/': '／',
+        '\\': '＼', '|': '｜', '?': '？', '*': '＊',
+    }))
+    stem = re.sub(r"[\x00-\x1f\x7f]", " ", stem).rstrip(" .")
+    if stem.lower().endswith(".mp3"):
+        stem = stem[:-4].rstrip(" .")
+    if not stem or stem in {".", ".."}:
+        stem = "audio"
+    # Windows device names cannot be used even with a file extension.
+    if re.fullmatch(r"(?i)(CON|PRN|AUX|NUL|COM[1-9¹²³]|LPT[1-9¹²³])",
+                    stem.split(".", 1)[0].rstrip(" ")):
+        stem = "_" + stem
+    # Stay within common filesystem limits, without splitting UTF-8 characters.
+    stem = stem.encode("utf-8")[:251].decode("utf-8", errors="ignore").rstrip(" .")
+    return (stem or "audio") + ".mp3"
+
+
 async def run_youtube_job(message, url, bitrate, jobs, requested_at):
     status_task = None
     status = None
@@ -722,7 +743,8 @@ async def run_youtube_job(message, url, bitrate, jobs, requested_at):
             upload_started = monotonic()
             try:
                 with open(path, "rb") as audio:
-                    send_options = dict(audio=audio, title=title, performer=performer, filename="Q.mp3",
+                    send_options = dict(audio=audio, title=title[:64], performer=performer,
+                                        filename=original_mp3_filename(title),
                                         read_timeout=120, write_timeout=120, connect_timeout=30)
                     if thumbnail_path:
                         with open(thumbnail_path, "rb") as thumbnail:

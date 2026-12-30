@@ -14,6 +14,21 @@ def analysis_result():
                 candidate_count=0, tempo_hypotheses=[], tempo_candidates=[], key_hypotheses=[])
 
 
+class FilenameTests(unittest.TestCase):
+    def test_exact_filename_preserves_full_unicode_title(self):
+        title = "Beat " + "длинное название " * 5 + "🎧"
+        self.assertEqual(bot.original_mp3_filename(title), title + ".mp3")
+        self.assertEqual(bot.original_mp3_filename("Song.mp3"), "Song.mp3")
+
+    def test_unsafe_windows_names_and_utf8_limit(self):
+        self.assertEqual(bot.original_mp3_filename("Beat: A/B?"), "Beat： A／B？.mp3")
+        self.assertEqual(bot.original_mp3_filename("CON"), "_CON.mp3")
+        self.assertEqual(bot.original_mp3_filename(""), "audio.mp3")
+        name = bot.original_mp3_filename("🎧" * 100)
+        self.assertLessEqual(len(name.encode("utf-8")), 255)
+        self.assertTrue(name.endswith(".mp3"))
+
+
 class YouTubeDelivery(unittest.IsolatedAsyncioTestCase):
     async def test_stalled_status_and_first_analysis_do_not_block_two_mp3_uploads(self):
         first_upload = asyncio.Event()
@@ -34,7 +49,7 @@ class YouTubeDelivery(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(bitrate, "320")
             file = Path(folder) / "download.mp3"
             file.write_bytes(url.encode())
-            return str(file), "Title", "Artist", None
+            return str(file), "Название трека 🎧 — Original", "Artist", None
 
         def analyze(path):
             analysis_started.set()
@@ -46,7 +61,7 @@ class YouTubeDelivery(unittest.IsolatedAsyncioTestCase):
         async def submit(url, uploaded):
             async def upload(audio, **kwargs):
                 self.assertEqual(audio.read(), url.encode())
-                self.assertEqual(kwargs["filename"], "Q.mp3")
+                self.assertEqual(kwargs["filename"], "Название трека 🎧 — Original.mp3")
                 uploaded.set()
 
             msg = SimpleNamespace(text=url, chat_id=42, reply_text=AsyncMock(side_effect=hold_status),
