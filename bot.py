@@ -680,6 +680,14 @@ async def deliver_youtube_analysis(message, result_text):
                 await asyncio.sleep(2 ** attempt)
 
 
+def kuda_progress_bar(percent: int) -> str:
+    """Five branded milestones; each red marker lights at its real threshold."""
+    return " ".join(
+        ("🟥" if percent >= index * 20 else "⬛") + letter
+        for index, letter in enumerate("КЬЮДА", start=1)
+    )
+
+
 class Mp3Progress:
     """Stage readiness, with measured source bytes when available.
 
@@ -736,8 +744,7 @@ class Mp3Progress:
         title = ("✅ MP3 готов" if percent == 100 else
                  "❌ Не удалось завершить" if terminal else
                  "Получил ссылку. Готовлю MP3")
-        filled = percent // 10
-        bar = "▰" * filled + "▱" * (10 - filled)
+        bar = kuda_progress_bar(percent)
         return f"{title} ({bitrate} kbps)\n{bar} {percent}%\n{stage}", terminal
 
 
@@ -756,8 +763,7 @@ class AnalysisProgress(Mp3Progress):
         title = ("✅ Анализ завершён" if percent == 100 else
                  "❌ Анализ не завершён" if terminal else
                  "🎛️ BPM и тональность")
-        filled = percent // 10
-        bar = "▰" * filled + "▱" * (10 - filled)
+        bar = kuda_progress_bar(percent)
         return f"{title}\n{bar} {percent}%\n{stage}", terminal
 
 

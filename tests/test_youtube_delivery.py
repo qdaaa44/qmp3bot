@@ -29,6 +29,24 @@ class FilenameTests(unittest.TestCase):
         self.assertTrue(name.endswith(".mp3"))
 
 
+class KudaBarTests(unittest.TestCase):
+    def test_exact_milestones(self):
+        for percent in (0, 19, 20, 39, 40, 59, 60, 79, 80, 99, 100):
+            with self.subTest(percent=percent):
+                bar = bot.kuda_progress_bar(percent)
+                self.assertEqual(bar.count("🟥"), percent // 20)
+                self.assertEqual(bar.count("⬛"), 5 - percent // 20)
+                self.assertEqual(bar.replace("🟥", "").replace("⬛", "").replace(" ", ""), "КЬЮДА")
+
+    def test_same_brand_for_mp3_and_analysis(self):
+        audio = bot.Mp3Progress()
+        analysis = bot.AnalysisProgress()
+        audio.advance(60, "Скачивание")
+        analysis.advance(40, "Анализ")
+        self.assertIn("🟥К 🟥Ь 🟥Ю ⬛Д ⬛А 60%", audio.render("320")[0])
+        self.assertIn("🟥К 🟥Ь ⬛Ю ⬛Д ⬛А 40%", analysis.render()[0])
+
+
 class ProgressTests(unittest.IsolatedAsyncioTestCase):
     async def test_byte_progress_and_stage_completion(self):
         progress = bot.Mp3Progress()
