@@ -8,6 +8,7 @@ import tempfile
 from dataclasses import dataclass, field
 from time import monotonic
 from pathlib import Path
+from threading import Lock
 from urllib.parse import parse_qs, urlparse
 
 import yt_dlp
@@ -322,7 +323,18 @@ def prepare_thumbnail(folder: Path, video_id: str):
     return None
 
 
-def download_mp3(url: str, folder_name: str, bitrate: str):
+def download_mp3(url: str, folder_name: str, bitrate: str, progress=None):
+    def source_hook(data):
+        if data.get('status') in {'finished', 'error'}:
+            log.info('YT_DLP_DOWNLOAD_FINISHED status=%s', data.get('status'))
+        if progress is not None:
+            progress.source(data)
+
+    def processing_hook(data):
+        log.info('YT_DLP_POSTPROCESS stage=%s status=%s', data.get('postprocessor'), data.get('status'))
+        if progress is not None:
+            progress.processing(data)
+
     folder = Path(folder_name)
     output = str(folder / "%(id)s.%(ext)s")
     options = {
@@ -358,13 +370,8 @@ def download_mp3(url: str, folder_name: str, bitrate: str):
         "file_access_retries": 3,
         "buffersize": 1024 * 1024,
         "concurrent_fragment_downloads": 10,
-        "progress_hooks": [
-            lambda data: log.info("YT_DLP_DOWNLOAD_FINISHED status=%s", data.get("status"))
-            if data.get("status") in {"finished", "error"} else None,
-        ],
-        "postprocessor_hooks": [
-            lambda data: log.info("YT_DLP_POSTPROCESS stage=%s status=%s", data.get("postprocessor"), data.get("status")),
-        ],
+        "progress_hooks": [source_hook],
+        "postprocessor_hooks": [processing_hook],
     }
     if YOUTUBE_COOKIE_FILE:
         options["cookiefile"] = YOUTUBE_COOKIE_FILE
@@ -667,16 +674,98 @@ async def deliver_youtube_analysis(message, result_text):
                 await asyncio.sleep(2 ** attempt)
 
 
-async def youtube_status(message, bitrate):
+class Mp3Progress:
+    """Stage readiness, with measured source bytes when available.
+
+    Percentage is a stage-weighted indicator, not an ETA. Only confirmed
+    delivery is 100%. The downloader thread only publishes local state.
+    """
+    def __init__(self):
+        self._state = (0, "Ожидаю загрузку", False)
+        self._lock = Lock()
+        self.done = asyncio.Event()
+
+    def advance(self, percent, stage):
+        with self._lock:
+            current, _, terminal = self._state
+            if not terminal and current <= percent < 100:
+                self._state = (percent, stage, False)
+
+    def source(self, data):
+        status = data.get("status")
+        if status == "finished":
+            self.advance(80, "Исходник получен · готовлю MP3")
+        elif status == "downloading":
+            try:
+                total = int(data.get("total_bytes") or data.get("total_bytes_estimate") or 0)
+                downloaded = max(0, int(data.get("downloaded_bytes") or 0))
+            except (TypeError, ValueError, OverflowError):
+                return
+            if total > 0:
+                ratio = min(1.0, downloaded / total)
+                marker = "" if data.get("total_bytes") else "≈"
+                self.advance(min(79, int(ratio * 80)),
+                             f"Скачивание исходника: {marker}{min(99, int(ratio * 100))}%")
+            else:
+                self.advance(0, "Скачиваю исходник · размер неизвестен")
+
+    def processing(self, data):
+        if data.get("postprocessor") == "ExtractAudio":
+            if data.get("status") == "started":
+                self.advance(80, "Конвертирую в MP3")
+            elif data.get("status") == "finished":
+                self.advance(90, "MP3 создан · оформляю файл")
+
+    def finish(self, success, notice=""):
+        with self._lock:
+            current, _, terminal = self._state
+            if not terminal:
+                self._state = (100 if success else current,
+                               "Файл отправлен" if success else notice, True)
+        self.done.set()
+
+    def render(self, bitrate):
+        with self._lock:
+            percent, stage, terminal = self._state
+        title = ("✅ MP3 готов" if percent == 100 else
+                 "❌ Не удалось завершить" if terminal else
+                 "Получил ссылку. Готовлю MP3")
+        filled = percent // 10
+        bar = "▰" * filled + "▱" * (10 - filled)
+        return f"{title} ({bitrate} kbps)\n{bar} {percent}%\n{stage}", terminal
+
+
+async def youtube_status(message, bitrate, progress):
+    last, terminal = progress.render(bitrate)
     try:
-        # Keep progress notification outside the MP3 critical path.
-        return await asyncio.wait_for(
-            message.reply_text(f"Получил ссылку. Готовлю MP3 ({bitrate} kbps)… 🎧"),
-            timeout=4,
-        )
+        # Status traffic never blocks the audio upload.
+        status = await asyncio.wait_for(message.reply_text(last), timeout=4)
     except Exception as exc:
         log.info("YT_JOB_STATUS_UNAVAILABLE error=%s", type(exc).__name__)
-        return None
+        return False
+    if terminal:
+        return bool(status)
+    if status is None:
+        return False
+    while True:
+        text, terminal = progress.render(bitrate)
+        updated = True
+        if text != last:
+            try:
+                await asyncio.wait_for(status.edit_text(
+                    text, read_timeout=4, write_timeout=4, connect_timeout=3
+                ), timeout=4)
+            except Exception as exc:
+                updated = False
+                log.info("YT_JOB_STATUS_EDIT_UNAVAILABLE error=%s", type(exc).__name__)
+            last = text
+        if terminal:
+            return updated
+        # Coalesce updates; no requests are made on every downloaded chunk.
+        try:
+            await asyncio.wait_for(progress.done.wait(), timeout=2.5)
+        except asyncio.TimeoutError:
+            pass
 
 
 def original_mp3_filename(title: str) -> str:
@@ -702,7 +791,7 @@ def original_mp3_filename(title: str) -> str:
 
 async def run_youtube_job(message, url, bitrate, jobs, requested_at):
     status_task = None
-    status = None
+    progress = Mp3Progress()
     delivered = False
     try:
         now = monotonic()
@@ -723,12 +812,13 @@ async def run_youtube_job(message, url, bitrate, jobs, requested_at):
                 await deliver_youtube_analysis(message, result_text)
                 return
 
-        status_task = asyncio.create_task(youtube_status(message, bitrate))
+        status_task = asyncio.create_task(youtube_status(message, bitrate, progress))
         with tempfile.TemporaryDirectory(prefix="qmp3_") as folder:
             async with jobs.downloads:
                 started = monotonic()
+                progress.advance(0, "Подключаюсь к источнику")
                 path, title, performer, thumbnail_path = await asyncio.to_thread(
-                    download_mp3, url, folder, bitrate
+                    download_mp3, url, folder, bitrate, progress
                 )
                 log.info(
                     "YT_JOB_CONVERTED queue_s=%.2f convert_s=%.2f size_bytes=%d",
@@ -741,6 +831,7 @@ async def run_youtube_job(message, url, bitrate, jobs, requested_at):
 
             analysis_task = asyncio.create_task(analyze())
             upload_started = monotonic()
+            progress.advance(95, "Отправляю файл в Telegram")
             try:
                 with open(path, "rb") as audio:
                     send_options = dict(audio=audio, title=title[:64], performer=performer,
@@ -752,8 +843,12 @@ async def run_youtube_job(message, url, bitrate, jobs, requested_at):
                     else:
                         sent = await message.reply_audio(**send_options)
                 delivered = True
+                progress.finish(True)
                 log.info("YT_JOB_MP3_SENT upload_s=%.2f total_s=%.2f",
                          monotonic() - upload_started, monotonic() - requested_at)
+            except Exception:
+                progress.finish(False, "Не удалось отправить MP3. Попробуй ещё раз.")
+                raise
             finally:
                 # The decoder may be reading the file even when Telegram upload
                 # fails. Keep the temporary directory until decoding stops.
@@ -786,25 +881,22 @@ async def run_youtube_job(message, url, bitrate, jobs, requested_at):
     except Exception as exc:
         # Exception strings may contain authentication material; log only the type.
         log.warning("YT_JOB_FAILED stage=%s error=%s", "after_upload" if delivered else "mp3", type(exc).__name__)
-        status = await status_task if status_task is not None else None
         notice = ("MP3 отправлен, но не удалось показать результат анализа." if delivered else
                   "Не удалось скачать или отправить MP3. Попробуй прислать ссылку ещё раз.")
+        if not delivered:
+            progress.finish(False, notice)
         try:
-            if status is not None:
-                await status.edit_text(notice, read_timeout=10, connect_timeout=5)
-            else:
+            status_updated = await status_task if status_task is not None else False
+            if delivered or not status_updated:
                 await message.reply_text(notice, read_timeout=10, connect_timeout=5)
         except Exception as notify_error:
             log.warning("YT_JOB_FAILURE_NOTICE_UNAVAILABLE error=%s", type(notify_error).__name__)
     finally:
         try:
-            if delivered and status_task is not None:
-                status = await status_task
-                if status is not None:
-                    try:
-                        await asyncio.wait_for(status.delete(), timeout=4)
-                    except Exception:
-                        pass
+            if status_task is not None:
+                if not progress.done.is_set():
+                    progress.finish(False, "Операция отменена")
+                await status_task
         finally:
             remaining = jobs.pending[message.chat_id] - 1
             if remaining:

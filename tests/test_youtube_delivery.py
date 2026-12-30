@@ -29,6 +29,74 @@ class FilenameTests(unittest.TestCase):
         self.assertTrue(name.endswith(".mp3"))
 
 
+class ProgressTests(unittest.IsolatedAsyncioTestCase):
+    async def test_byte_progress_and_stage_completion(self):
+        progress = bot.Mp3Progress()
+        progress.source({"status": "downloading", "downloaded_bytes": 100})
+        self.assertIn("размер неизвестен", progress.render("320")[0])
+        progress.source({"status": "downloading", "downloaded_bytes": 50, "total_bytes": 100})
+        self.assertIn("40%", progress.render("320")[0])
+        progress.source({"status": "downloading", "downloaded_bytes": 20, "total_bytes": 100})
+        self.assertIn("40%", progress.render("320")[0])
+        progress.source({"status": "finished"})
+        progress.processing({"postprocessor": "ExtractAudio", "status": "started"})
+        self.assertIn("80%", progress.render("320")[0])
+        progress.processing({"postprocessor": "ExtractAudio", "status": "finished"})
+        self.assertIn("90%", progress.render("320")[0])
+        progress.advance(95, "Отправляю файл в Telegram")
+        self.assertNotIn("100%", progress.render("320")[0])
+        progress.finish(True)
+        self.assertIn("100%", progress.render("320")[0])
+        self.assertTrue(progress.render("320")[1])
+
+    async def test_progress_updates_one_message_until_file_is_sent(self):
+        upload_started = asyncio.Event()
+        upload_release = asyncio.Event()
+        status = SimpleNamespace(edit_text=AsyncMock())
+        async def upload(**_):
+            upload_started.set()
+            await upload_release.wait()
+            return SimpleNamespace(audio=SimpleNamespace(file_id="file"))
+        msg = SimpleNamespace(chat_id=42, reply_text=AsyncMock(return_value=status),
+                              reply_audio=AsyncMock(side_effect=upload))
+        jobs = bot.YoutubeJobs(pending={42: 1})
+        with tempfile.TemporaryDirectory() as folder:
+            audio = Path(folder) / "fixture.mp3"
+            audio.touch()
+            with patch("bot.download_mp3", return_value=(str(audio), "fixture", "artist", None)), \
+                 patch("bot.analyze_audio_detailed", return_value=analysis_result()):
+                task = asyncio.create_task(bot.run_youtube_job(msg, "https://youtu.be/0123456789A", "320", jobs, bot.monotonic()))
+                try:
+                    await asyncio.wait_for(upload_started.wait(), 2)
+                    for _ in range(40):
+                        if any("95%" in a.args[0] for a in status.edit_text.await_args_list):
+                            break
+                        await asyncio.sleep(.1)
+                    self.assertTrue(any("95%" in a.args[0] for a in status.edit_text.await_args_list))
+                    self.assertFalse(any("100%" in a.args[0] for a in status.edit_text.await_args_list))
+                finally:
+                    upload_release.set()
+                    await asyncio.wait_for(task, 5)
+        self.assertIn("100%", status.edit_text.await_args.args[0])
+        self.assertEqual(msg.reply_text.await_count, 2)
+        self.assertEqual(jobs.pending, {})
+
+    async def test_failed_upload_does_not_show_success(self):
+        status = SimpleNamespace(edit_text=AsyncMock())
+        msg = SimpleNamespace(chat_id=42, reply_text=AsyncMock(return_value=status),
+                              reply_audio=AsyncMock(side_effect=RuntimeError("test upload failure")))
+        jobs = bot.YoutubeJobs(pending={42: 1})
+        with tempfile.TemporaryDirectory() as folder:
+            audio = Path(folder) / "fixture.mp3"
+            audio.touch()
+            with patch("bot.download_mp3", return_value=(str(audio), "fixture", "artist", None)), \
+                 patch("bot.analyze_audio_detailed", return_value=analysis_result()):
+                await bot.run_youtube_job(msg, "https://youtu.be/0123456789A", "320", jobs, bot.monotonic())
+        self.assertIn("Не удалось", status.edit_text.await_args.args[0])
+        self.assertNotIn("100%", status.edit_text.await_args.args[0])
+        self.assertEqual(jobs.pending, {})
+
+
 class YouTubeDelivery(unittest.IsolatedAsyncioTestCase):
     async def test_stalled_status_and_first_analysis_do_not_block_two_mp3_uploads(self):
         first_upload = asyncio.Event()
@@ -45,7 +113,7 @@ class YouTubeDelivery(unittest.IsolatedAsyncioTestCase):
                 await status_release.wait()
                 return SimpleNamespace(delete=AsyncMock(), edit_text=AsyncMock())
 
-        def download(url, folder, bitrate):
+        def download(url, folder, bitrate, progress):
             self.assertEqual(bitrate, "320")
             file = Path(folder) / "download.mp3"
             file.write_bytes(url.encode())
