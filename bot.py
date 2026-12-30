@@ -8,7 +8,6 @@ import tempfile
 from dataclasses import dataclass, field
 from time import monotonic
 from pathlib import Path
-from html import escape
 from threading import Lock
 from urllib.parse import parse_qs, urlparse
 
@@ -681,13 +680,6 @@ async def deliver_youtube_analysis(message, result_text):
                 await asyncio.sleep(2 ** attempt)
 
 
-def kuda_progress_bar(percent: int) -> str:
-    """Five branded milestones in Telegram HTML, without emoji decorations."""
-    word = "КЬЮДА"
-    filled = max(0, min(len(word), percent // 20))
-    return f"<b>{word[:filled]}</b>{word[filled:]}" if filled else word
-
-
 class Mp3Progress:
     """Stage readiness, with measured source bytes when available.
 
@@ -744,8 +736,9 @@ class Mp3Progress:
         title = ("✅ MP3 готов" if percent == 100 else
                  "❌ Не удалось завершить" if terminal else
                  "Получил ссылку. Готовлю MP3")
-        bar = kuda_progress_bar(percent)
-        return f"{escape(title)} ({escape(str(bitrate))} kbps)\n{bar} {percent}%\n{escape(stage)}", terminal
+        filled = percent // 10
+        bar = "▰" * filled + "▱" * (10 - filled)
+        return f"{title} ({bitrate} kbps)\n{bar} {percent}%\n{stage}", terminal
 
 
 class AnalysisProgress(Mp3Progress):
@@ -763,8 +756,9 @@ class AnalysisProgress(Mp3Progress):
         title = ("✅ Анализ завершён" if percent == 100 else
                  "❌ Анализ не завершён" if terminal else
                  "🎛️ BPM и тональность")
-        bar = kuda_progress_bar(percent)
-        return f"{escape(title)}\n{bar} {percent}%\n{escape(stage)}", terminal
+        filled = percent // 10
+        bar = "▰" * filled + "▱" * (10 - filled)
+        return f"{title}\n{bar} {percent}%\n{stage}", terminal
 
 
 async def youtube_status(message, bitrate, progress, analysis=None):
@@ -784,7 +778,7 @@ async def youtube_status(message, bitrate, progress, analysis=None):
     last, terminal = render()
     try:
         # Status traffic never blocks the audio upload.
-        status = await asyncio.wait_for(message.reply_text(last, parse_mode="HTML"), timeout=4)
+        status = await asyncio.wait_for(message.reply_text(last), timeout=4)
     except Exception as exc:
         log.info("YT_JOB_STATUS_UNAVAILABLE error=%s", type(exc).__name__)
         return False
@@ -798,7 +792,7 @@ async def youtube_status(message, bitrate, progress, analysis=None):
         if text != last:
             try:
                 await asyncio.wait_for(status.edit_text(
-                    text, parse_mode="HTML", read_timeout=4, write_timeout=4, connect_timeout=3
+                    text, read_timeout=4, write_timeout=4, connect_timeout=3
                 ), timeout=4)
             except Exception as exc:
                 updated = False
