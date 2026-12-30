@@ -44,6 +44,11 @@ RUN curl --fail --location --retry 2 --max-time 60 \
        --output /app/models/drone-v2.safetensors \
     && echo 'f3badc870fd1f8c79fc0cabb4e1819d55e38a3b724ea0158a63d5b781765af97  /app/models/drone-v2.safetensors' | sha256sum --check \
     && python -c 'from drone_key import load_runtime; assert load_runtime()'
+# Compile the unchanged analysis kernels during the image build, not on the first beat.
+# The diagnostic input is deterministic, non-musical noise; no user audio is used.
+ENV NUMBA_CACHE_DIR=/app/.numba_cache
+RUN mkdir -p "$NUMBA_CACHE_DIR" \
+    && python -c 'import numpy as np; from music_analyzer import SR, _tempo_analysis; from drone_key import predict_logits; n = SR * 24; noise = np.random.default_rng(42).normal(0.0, 0.02, n).astype(np.float32); envelope = np.exp(-(np.arange(n) % (SR // 2)) / (SR * .035)).astype(np.float32); waveform = noise * (.15 + envelope); _tempo_analysis([waveform]); predict_logits(waveform, SR)'
 RUN chmod +x /app/start.sh
 CMD ["/app/start.sh"]
 
