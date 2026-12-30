@@ -30,13 +30,23 @@ class FilenameTests(unittest.TestCase):
 
 
 class StatusDesignTests(unittest.TestCase):
+    def test_walker_moves_left_to_right_at_each_tenth(self):
+        for percent in range(0, 101, 10):
+            with self.subTest(percent=percent):
+                filled = percent // 10
+                expected = "▰" * filled + "🚶🏻‍♂️‍➡️" + "▱" * (10 - filled)
+                rendered = bot.format_progress_section("MP3", percent, "test", percent == 100)
+                self.assertIn(expected + f"  <b>{percent}%</b>", rendered)
+                self.assertEqual(rendered.count("🚶🏻‍♂️‍➡️"), 1)
+
+
     def test_design_keeps_standard_bar_and_escapes_text(self):
         mp3 = bot.Mp3Progress()
         analysis = bot.AnalysisProgress()
         mp3.advance(50, "Скачивание & запись")
         analysis.advance(30, "Анализ <файла>")
         self.assertIn("<b>01 / MP3 · 320 kbps</b>", mp3.render("320")[0])
-        self.assertIn("▰▰▰▰▰▱▱▱▱▱  <b>50%</b>", mp3.render("320")[0])
+        self.assertIn("▰▰▰▰▰🚶🏻‍♂️‍➡️▱▱▱▱▱  <b>50%</b>", mp3.render("320")[0])
         self.assertIn("<i>Скачивание &amp; запись</i>", mp3.render("320")[0])
         self.assertIn("<b>02 / BPM + KEY</b>", analysis.render()[0])
         self.assertIn("<i>Анализ &lt;файла&gt;</i>", analysis.render()[0])
