@@ -29,6 +29,20 @@ class FilenameTests(unittest.TestCase):
         self.assertTrue(name.endswith(".mp3"))
 
 
+class StatusDesignTests(unittest.TestCase):
+    def test_design_keeps_standard_bar_and_escapes_text(self):
+        mp3 = bot.Mp3Progress()
+        analysis = bot.AnalysisProgress()
+        mp3.advance(50, "Скачивание & запись")
+        analysis.advance(30, "Анализ <файла>")
+        self.assertIn("<b>01 / MP3 · 320 kbps</b>", mp3.render("320")[0])
+        self.assertIn("▰▰▰▰▰▱▱▱▱▱  <b>50%</b>", mp3.render("320")[0])
+        self.assertIn("<i>Скачивание &amp; запись</i>", mp3.render("320")[0])
+        self.assertIn("<b>02 / BPM + KEY</b>", analysis.render()[0])
+        self.assertIn("<i>Анализ &lt;файла&gt;</i>", analysis.render()[0])
+        self.assertIn("<b>01 / BPM + KEY</b>", analysis.render(standalone=True)[0])
+
+
 class ProgressTests(unittest.IsolatedAsyncioTestCase):
     async def test_byte_progress_and_stage_completion(self):
         progress = bot.Mp3Progress()
@@ -79,6 +93,8 @@ class ProgressTests(unittest.IsolatedAsyncioTestCase):
                     await asyncio.wait_for(task, 5)
         self.assertIn("100%", status.edit_text.await_args.args[0])
         self.assertEqual(msg.reply_text.await_count, 2)
+        self.assertEqual(msg.reply_text.await_args_list[0].kwargs["parse_mode"], "HTML")
+        self.assertEqual(status.edit_text.await_args.kwargs["parse_mode"], "HTML")
         self.assertEqual(jobs.pending, {})
 
     async def test_failed_upload_does_not_show_success(self):
@@ -223,7 +239,7 @@ class YouTubeDelivery(unittest.IsolatedAsyncioTestCase):
         ctx = SimpleNamespace(user_data={"bitrate": "320"}, application=app)
 
         async def hold_status(text, **_):
-            if text.startswith("Получил ссылку"):
+            if text.startswith("<b>Q.MP3 / AUDIO</b>"):
                 await status_release.wait()
                 return SimpleNamespace(delete=AsyncMock(), edit_text=AsyncMock())
 
