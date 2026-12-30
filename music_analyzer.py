@@ -317,7 +317,16 @@ def _tempo_analysis(sections: list[np.ndarray]) -> tuple[float, str, list[dict],
     return float(selected_bpm), confidence, ranked[:5], raw
 
 
-def analyze_audio_detailed(audio_path: str) -> dict:
+def analyze_audio_detailed(audio_path: str, progress=None) -> dict:
+    def report(percent, stage):
+        if progress is not None:
+            try:
+                progress(percent, stage)
+            except Exception:
+                # The optional UI observer must not affect audio analysis.
+                pass
+
+    report(10, "Подготавливаю аудио")
     wav = Path(audio_path).with_suffix(".qmp3_essentia.wav")
     try:
         subprocess.run(
@@ -341,9 +350,12 @@ def analyze_audio_detailed(audio_path: str) -> dict:
         if len(audio) < int(MIN_AUDIO_SECONDS * SR):
             raise ValueError("После удаления тишины осталось слишком мало аудио.")
 
+        report(30, "Определяю BPM")
         sections = _sections(audio)
         bpm, bpm_confidence, tempo_hypotheses, candidates = _tempo_analysis(sections)
+        report(65, "Определяю тональность")
         key, key_confidence, key_hypotheses, relative_key = analyze_key(audio, SR)
+        report(95, "Анализ завершён · готовлю результат")
 
         return {
             "bpm": float(bpm),

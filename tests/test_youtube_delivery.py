@@ -97,6 +97,120 @@ class ProgressTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(jobs.pending, {})
 
 
+    async def test_analysis_continues_after_mp3_delivery(self):
+        analysis_waiting = threading.Event()
+        analysis_release = threading.Event()
+        delivered_audio = asyncio.Event()
+        status = SimpleNamespace(edit_text=AsyncMock())
+
+        def analyze(path, report):
+            report(65, "Определяю тональность")
+            analysis_waiting.set()
+            if not analysis_release.wait(5):
+                raise TimeoutError("test stalled")
+            report(95, "Анализ завершён")
+            return analysis_result()
+
+        async def upload(**_):
+            delivered_audio.set()
+            return SimpleNamespace(audio=SimpleNamespace(file_id="file"))
+
+        msg = SimpleNamespace(chat_id=42, reply_text=AsyncMock(return_value=status),
+                              reply_audio=AsyncMock(side_effect=upload))
+        jobs = bot.YoutubeJobs(pending={42: 1})
+        with tempfile.TemporaryDirectory() as folder:
+            audio = Path(folder) / "fixture.mp3"
+            audio.touch()
+            with patch("bot.download_mp3", return_value=(str(audio), "fixture", "artist", None)), \
+                 patch("bot.analyze_audio_detailed", side_effect=analyze):
+                task = asyncio.create_task(bot.run_youtube_job(msg, "https://youtu.be/0123456789A", "320", jobs, bot.monotonic()))
+                try:
+                    await asyncio.wait_for(delivered_audio.wait(), 2)
+                    self.assertTrue(await asyncio.to_thread(analysis_waiting.wait, 1))
+                    for _ in range(40):
+                        if any("65%" in a.args[0] and "100%" in a.args[0] for a in status.edit_text.await_args_list):
+                            break
+                        await asyncio.sleep(.1)
+                    self.assertTrue(any("65%" in a.args[0] and "100%" in a.args[0] for a in status.edit_text.await_args_list))
+                finally:
+                    analysis_release.set()
+                    await asyncio.wait_for(task, 5)
+        self.assertEqual(status.edit_text.await_args.args[0].count("100%"), 2)
+        self.assertEqual(msg.reply_text.await_count, 2)
+
+    async def test_failed_result_does_not_show_analysis_100(self):
+        status = SimpleNamespace(edit_text=AsyncMock())
+        msg = SimpleNamespace(chat_id=42, reply_text=AsyncMock(return_value=status),
+                              reply_audio=AsyncMock(return_value=SimpleNamespace(audio=None)))
+        jobs = bot.YoutubeJobs(pending={42: 1})
+        with tempfile.TemporaryDirectory() as folder:
+            audio = Path(folder) / "fixture.mp3"
+            audio.touch()
+            with patch("bot.download_mp3", return_value=(str(audio), "fixture", "artist", None)), \
+                 patch("bot.analyze_audio_detailed", return_value=analysis_result()), \
+                 patch("bot.deliver_youtube_analysis", new=AsyncMock(return_value=False)):
+                await bot.run_youtube_job(msg, "https://youtu.be/0123456789A", "320", jobs, bot.monotonic())
+        self.assertIn("Анализ не завершён", status.edit_text.await_args.args[0])
+        self.assertEqual(status.edit_text.await_args.args[0].count("100%"), 1)
+
+    async def test_uploaded_audio_shows_progress_and_final_result(self):
+        status = SimpleNamespace(edit_text=AsyncMock())
+        waiting = threading.Event()
+        release = threading.Event()
+        msg = SimpleNamespace(audio=SimpleNamespace(file_name="fixture.mp3", file_size=20, file_id="file"),
+                              voice=None, document=None, reply_text=AsyncMock(return_value=status))
+        tg_file = SimpleNamespace(download_to_drive=AsyncMock())
+        ctx = SimpleNamespace(user_data={}, bot=SimpleNamespace(get_file=AsyncMock(return_value=tg_file)))
+
+        def analyze(path, report):
+            report(65, "Определяю тональность")
+            waiting.set()
+            if not release.wait(5):
+                raise TimeoutError("test stalled")
+            return analysis_result()
+
+        with patch("bot.analyze_audio_detailed", side_effect=analyze):
+            task = asyncio.create_task(bot.analyze_telegram_audio(SimpleNamespace(effective_message=msg), ctx))
+            try:
+                self.assertTrue(await asyncio.to_thread(waiting.wait, 2))
+                for _ in range(40):
+                    messages = msg.reply_text.await_args_list + status.edit_text.await_args_list
+                    if any("65%" in a.args[0] for a in messages):
+                        break
+                    await asyncio.sleep(.1)
+                self.assertTrue(any("65%" in a.args[0] for a in msg.reply_text.await_args_list + status.edit_text.await_args_list))
+            finally:
+                release.set()
+                await asyncio.wait_for(task, 5)
+        final = status.edit_text.await_args.args[0]
+        self.assertIn("100%", final)
+        self.assertIn("BPM: 150", final)
+        self.assertIn("A minor", final)
+        self.assertEqual(msg.reply_text.await_count, 1)
+
+
+class AnalyzerProgressTests(unittest.TestCase):
+    def test_optional_observer_does_not_change_results(self):
+        import numpy as np
+        import music_analyzer as ma
+        audio = np.full(ma.SR * 9, 0.1, dtype=np.float32)
+        tempo = (150.0, "test", [], [{"bpm": 150, "weight": 1, "method": "test"}])
+        key = ("A minor", "test", [], "")
+        with tempfile.TemporaryDirectory() as folder:
+            path = str(Path(folder) / "fixture.wav")
+            with patch.object(ma.subprocess, "run"), \
+                 patch.object(ma.es, "MonoLoader", return_value=lambda: audio), \
+                 patch.object(ma, "_tempo_analysis", return_value=tempo), \
+                 patch.object(ma, "analyze_key", return_value=key):
+                baseline = ma.analyze_audio_detailed(path)
+                events = []
+                observed = ma.analyze_audio_detailed(path, lambda p, s: events.append((p, s)))
+                broken = ma.analyze_audio_detailed(path, lambda *_: 1 / 0)
+        self.assertEqual(baseline, observed)
+        self.assertEqual(baseline, broken)
+        self.assertEqual([p for p, _ in events], [10, 30, 65, 95])
+
+
 class YouTubeDelivery(unittest.IsolatedAsyncioTestCase):
     async def test_stalled_status_and_first_analysis_do_not_block_two_mp3_uploads(self):
         first_upload = asyncio.Event()
@@ -119,7 +233,7 @@ class YouTubeDelivery(unittest.IsolatedAsyncioTestCase):
             file.write_bytes(url.encode())
             return str(file), "Название трека 🎧 — Original", "Artist", None
 
-        def analyze(path):
+        def analyze(path, progress=None):
             analysis_started.set()
             if not analysis_release.wait(5):
                 raise TimeoutError("test stalled")
@@ -160,7 +274,7 @@ class YouTubeDelivery(unittest.IsolatedAsyncioTestCase):
     async def test_upload_and_dsp_overlap(self):
         analyses = threading.Event()
 
-        def run_dsp(path):
+        def run_dsp(path, progress=None):
             self.assertTrue(Path(path).exists())
             analyses.set()
             return analysis_result()
