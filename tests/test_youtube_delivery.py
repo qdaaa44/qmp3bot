@@ -56,12 +56,12 @@ class StatusDesignTests(unittest.TestCase):
         analysis = bot.AnalysisProgress()
         mp3.advance(50, "Скачивание & запись")
         analysis.advance(30, "Анализ <файла>")
-        self.assertIn("<b>01 / MP3 · 320 kbps</b>", mp3.render("320")[0])
+        self.assertIn("<b>MP3 · 320 kbps</b>", mp3.render("320")[0])
         self.assertIn("▰▰▰▰▰🚶🏻‍♂️‍➡️▱▱▱▱▱  <b>50%</b>", mp3.render("320")[0])
         self.assertIn("<i>Скачивание &amp; запись</i>", mp3.render("320")[0])
-        self.assertIn("<b>02 / BPM + KEY</b>", analysis.render()[0])
+        self.assertIn("<b>BPM + KEY</b>", analysis.render()[0])
         self.assertIn("<i>Анализ &lt;файла&gt;</i>", analysis.render()[0])
-        self.assertIn("<b>01 / BPM + KEY</b>", analysis.render(standalone=True)[0])
+        self.assertIn("<b>BPM + KEY</b>", analysis.render(standalone=True)[0])
 
 
 class ProgressTests(unittest.IsolatedAsyncioTestCase):
@@ -260,7 +260,7 @@ class YouTubeDelivery(unittest.IsolatedAsyncioTestCase):
         ctx = SimpleNamespace(user_data={"bitrate": "320"}, application=app)
 
         async def hold_status(text, **_):
-            if text.startswith("<b>Q.MP3 / AUDIO</b>"):
+            if text.startswith("<b>Q.MP3 AUDIO</b>"):
                 await status_release.wait()
                 return SimpleNamespace(delete=AsyncMock(), edit_text=AsyncMock())
 

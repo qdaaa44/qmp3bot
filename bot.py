@@ -744,7 +744,7 @@ class Mp3Progress:
     def render(self, bitrate):
         with self._lock:
             percent, stage, terminal = self._state
-        title = f"01 / MP3 · {bitrate} kbps"
+        title = f"MP3 · {bitrate} kbps"
         if terminal and percent != 100:
             title += " · ОШИБКА"
         return format_progress_section(title, percent, stage, terminal), terminal
@@ -762,7 +762,7 @@ class AnalysisProgress(Mp3Progress):
     def render(self, standalone=False):
         with self._lock:
             percent, stage, terminal = self._state
-        title = ("01" if standalone else "02") + " / BPM + KEY"
+        title = "BPM + KEY"
         if terminal and percent != 100:
             title += " · Анализ не завершён"
         return format_progress_section(title, percent, stage, terminal), terminal
@@ -780,7 +780,7 @@ async def youtube_status(message, bitrate, progress, analysis=None):
             text, done = analysis.render(standalone=progress is None)
             parts.append(text)
             terminal = terminal and done
-        return "<b>Q.MP3 / AUDIO</b>\n\n" + "\n\n".join(parts), terminal
+        return "<b>Q.MP3 AUDIO</b>\n\n" + "\n\n".join(parts), terminal
 
     last, terminal = render()
     try:
