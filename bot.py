@@ -23,7 +23,7 @@ from kuda_pet import (
 )
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update, MenuButtonWebApp, WebAppInfo
 from telegram.constants import ChatAction
-from telegram.error import BadRequest
+from telegram.error import BadRequest, RetryAfter
 from telegram.ext import (
     Application, CallbackQueryHandler, CommandHandler, ContextTypes,
     MessageHandler, filters,
@@ -628,11 +628,43 @@ async def handle_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
     if jobs is None:
         jobs = application.bot_data["youtube_jobs"] = YoutubeJobs()
     key = message.chat_id
+    now = monotonic()
+    request_key = inflight_youtube_key(message, url, bitrate)
+    message_id = getattr(message, "message_id", None)
+    update_key = (key, message_id) if isinstance(message_id, int) else None
+    for expired in [k for k, expiry in jobs.seen_updates.items() if expiry <= now]:
+        del jobs.seen_updates[expired]
+    if update_key is not None and update_key in jobs.seen_updates:
+        log.info("YT_JOB_DUPLICATE_UPDATE")
+        return
+
+    def remember_update():
+        if update_key is not None:
+            if len(jobs.seen_updates) >= 512:
+                jobs.seen_updates.pop(next(iter(jobs.seen_updates)))
+            jobs.seen_updates[update_key] = now + 600
+
+    if request_key in jobs.inflight:
+        remember_update()
+        # The existing progress message already describes this active job.
+        log.info("YT_JOB_DUPLICATE_INFLIGHT")
+        return
     if sum(jobs.pending.values()) >= 8 or jobs.pending.get(key, 0) >= 2:
+        remember_update()
         await message.reply_text("Очередь уже заполнена. Дождись одного MP3 и пришли ссылку ещё раз.")
         return
+    remember_update()
     jobs.pending[key] = jobs.pending.get(key, 0) + 1
-    application.create_task(run_youtube_job(message, url, bitrate, jobs, monotonic()), update=update)
+    jobs.inflight.add(request_key)
+    job = run_youtube_job(message, url, bitrate, jobs, now, request_key)
+    try:
+        application.create_task(job, update=update)
+    except Exception:
+        job.close()
+        release_youtube_job(jobs, key, request_key)
+        if update_key is not None:
+            jobs.seen_updates.pop(update_key, None)
+        raise
 
 
 @dataclass
@@ -641,6 +673,8 @@ class YoutubeJobs:
     downloads: asyncio.Semaphore = field(default_factory=lambda: asyncio.Semaphore(2))
     analyses: asyncio.Semaphore = field(default_factory=lambda: asyncio.Semaphore(1))
     recent: dict = field(default_factory=dict)
+    inflight: set = field(default_factory=set)
+    seen_updates: dict = field(default_factory=dict)
 
 
 def recent_youtube_key(message, url, bitrate):
@@ -668,17 +702,43 @@ def recent_youtube_key(message, url, bitrate):
     return message.chat_id, sender.id, vid, bitrate
 
 
+def inflight_youtube_key(message, url, bitrate):
+    canonical = recent_youtube_key(message, url, bitrate)
+    if canonical is not None:
+        return ("canonical", *canonical)
+    sender = getattr(message, "from_user", None)
+    return ("exact", message.chat_id, getattr(sender, "id", None), url, bitrate)
+
+
+def release_youtube_job(jobs, chat_id, request_key=None):
+    if request_key is not None:
+        jobs.inflight.discard(request_key)
+    remaining = jobs.pending.get(chat_id, 0) - 1
+    if remaining > 0:
+        jobs.pending[chat_id] = remaining
+    else:
+        jobs.pending.pop(chat_id, None)
+
+
 async def deliver_youtube_analysis(message, result_text):
+    # A connection timeout can happen after Telegram accepted the message.
+    # Retrying that uncertain send can create a second result. Only retry
+    # a definitive rate-limit rejection, where nothing was accepted.
     for attempt in range(3):
         try:
             await message.reply_text(result_text, read_timeout=30, write_timeout=30, connect_timeout=15)
             return True
+        except RetryAfter as exc:
+            value = exc.retry_after
+            delay = value.total_seconds() if hasattr(value, "total_seconds") else float(value)
+            if attempt < 2 and 0 <= delay <= 10:
+                await asyncio.sleep(delay)
+                continue
+            log.warning("YT_JOB_RESULT_DELIVERY_FAILED error=RetryAfter")
+            return False
         except Exception as exc:
-            if attempt == 2:
-                log.warning("YT_JOB_RESULT_DELIVERY_FAILED error=%s", type(exc).__name__)
-                return False
-            else:
-                await asyncio.sleep(2 ** attempt)
+            log.warning("YT_JOB_RESULT_DELIVERY_UNCONFIRMED error=%s", type(exc).__name__)
+            return False
 
 
 def format_progress_section(title: str, percent: int, stage: str, terminal: bool):
@@ -837,7 +897,7 @@ def original_mp3_filename(title: str) -> str:
     return (stem or "audio") + ".mp3"
 
 
-async def run_youtube_job(message, url, bitrate, jobs, requested_at):
+async def run_youtube_job(message, url, bitrate, jobs, requested_at, request_key=None):
     status_task = None
     progress = Mp3Progress()
     analysis_progress = AnalysisProgress()
@@ -933,7 +993,7 @@ async def run_youtube_job(message, url, bitrate, jobs, requested_at):
                 analysis_progress.finish(False, "Не удалось определить BPM и тональность")
             else:
                 analysis_progress.finish(result_delivered,
-                                         "Результат отправлен" if result_delivered else "Не удалось показать результат")
+                                         "Результат отправлен" if result_delivered else "Доставка результата не подтверждена")
     except Exception as exc:
         # Exception strings may contain authentication material; log only the type.
         log.warning("YT_JOB_FAILED stage=%s error=%s", "after_upload" if delivered else "mp3", type(exc).__name__)
@@ -958,11 +1018,7 @@ async def run_youtube_job(message, url, bitrate, jobs, requested_at):
                     analysis_progress.finish(False, "Анализ отменён")
                 await status_task
         finally:
-            remaining = jobs.pending[message.chat_id] - 1
-            if remaining:
-                jobs.pending[message.chat_id] = remaining
-            else:
-                del jobs.pending[message.chat_id]
+            release_youtube_job(jobs, message.chat_id, request_key)
 
 
 # ==================== КЬЮДА — ИИ-питомец ====================

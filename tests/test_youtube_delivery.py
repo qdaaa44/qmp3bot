@@ -248,6 +248,101 @@ class AnalyzerProgressTests(unittest.TestCase):
         self.assertEqual([p for p, _ in events], [10, 30, 65, 95])
 
 
+class DeduplicationTests(unittest.IsolatedAsyncioTestCase):
+    async def test_same_link_while_analyzing_and_replayed_update_are_ignored(self):
+        analysis_waiting = threading.Event()
+        release = threading.Event()
+        mp3_sent = asyncio.Event()
+        tasks = []
+        app = SimpleNamespace(bot_data={}, create_task=lambda coro, **_: tasks.append(asyncio.create_task(coro)))
+        ctx = SimpleNamespace(user_data={"bitrate": "320"}, application=app)
+
+        def download(url, folder, bitrate, progress):
+            file = Path(folder) / "fixture.mp3"
+            file.write_bytes(b"fixture")
+            return str(file), "fixture", "artist", None
+
+        def analyze(path, report):
+            analysis_waiting.set()
+            if not release.wait(5):
+                raise TimeoutError("test stalled")
+            return analysis_result()
+
+        async def upload(**_):
+            mp3_sent.set()
+            return SimpleNamespace(audio=SimpleNamespace(file_id="telegram-file-id"))
+
+        def message(url, message_id):
+            return SimpleNamespace(text=url, chat_id=42, chat=SimpleNamespace(type="private"),
+                                   from_user=SimpleNamespace(id=42), message_id=message_id,
+                                   reply_text=AsyncMock(return_value=SimpleNamespace(edit_text=AsyncMock())),
+                                   reply_audio=AsyncMock(side_effect=upload))
+
+        first = message("https://youtu.be/0123456789A?si=share", 1)
+        duplicate = message("https://www.youtube.com/watch?v=0123456789A", 2)
+        with patch("bot.download_mp3", side_effect=download) as dl, \
+             patch("bot.analyze_audio_detailed", side_effect=analyze) as analyzer:
+            try:
+                await bot.handle_text(SimpleNamespace(effective_message=first), ctx)
+                await asyncio.wait_for(mp3_sent.wait(), 2)
+                self.assertTrue(await asyncio.to_thread(analysis_waiting.wait, 1))
+                await bot.handle_text(SimpleNamespace(effective_message=duplicate), ctx)
+                self.assertEqual(len(tasks), 1)
+                duplicate.reply_text.assert_not_awaited()
+                duplicate.reply_audio.assert_not_awaited()
+            finally:
+                release.set()
+                await asyncio.gather(*tasks)
+            self.assertEqual(first.reply_audio.await_count, 1)
+            self.assertEqual(first.reply_text.await_count, 2)
+            dl.assert_called_once()
+            analyzer.assert_called_once()
+            jobs = app.bot_data["youtube_jobs"]
+            self.assertEqual(jobs.inflight, set())
+            self.assertEqual(jobs.pending, {})
+
+            # Telegram may replay an already consumed message ID.
+            await bot.handle_text(SimpleNamespace(effective_message=first), ctx)
+            await bot.handle_text(SimpleNamespace(effective_message=duplicate), ctx)
+            self.assertEqual(len(tasks), 1)
+            self.assertEqual(first.reply_text.await_count, 2)
+            # A deliberate new message after completion can reuse the cached file.
+            repeat = message("https://youtu.be/0123456789A", 3)
+            await bot.handle_text(SimpleNamespace(effective_message=repeat), ctx)
+            await tasks[-1]
+            self.assertEqual(len(tasks), 2)
+            self.assertEqual(repeat.reply_audio.await_args.kwargs["audio"], "telegram-file-id")
+            dl.assert_called_once()
+            analyzer.assert_called_once()
+
+    async def test_uncertain_delivery_is_not_retried(self):
+        msg = SimpleNamespace(reply_text=AsyncMock(side_effect=TimeoutError("ambiguous response")))
+        self.assertFalse(await bot.deliver_youtube_analysis(msg, "result"))
+        msg.reply_text.assert_awaited_once()
+
+    async def test_explicit_rate_limit_rejection_can_retry(self):
+        msg = SimpleNamespace(reply_text=AsyncMock(side_effect=[bot.RetryAfter(0), None]))
+        self.assertTrue(await bot.deliver_youtube_analysis(msg, "result"))
+        self.assertEqual(msg.reply_text.await_count, 2)
+
+    async def test_upload_failure_releases_request_key(self):
+        status = SimpleNamespace(edit_text=AsyncMock())
+        msg = SimpleNamespace(chat_id=42, chat=SimpleNamespace(type="private"),
+                              from_user=SimpleNamespace(id=42), reply_text=AsyncMock(return_value=status),
+                              reply_audio=AsyncMock(side_effect=RuntimeError("test failure")))
+        url = "https://youtu.be/0123456789A"
+        request_key = bot.inflight_youtube_key(msg, url, "320")
+        jobs = bot.YoutubeJobs(pending={42: 1}, inflight={request_key})
+        with tempfile.TemporaryDirectory() as folder:
+            audio = Path(folder) / "fixture.mp3"
+            audio.touch()
+            with patch("bot.download_mp3", return_value=(str(audio), "fixture", "artist", None)), \
+                 patch("bot.analyze_audio_detailed", return_value=analysis_result()):
+                await bot.run_youtube_job(msg, url, "320", jobs, bot.monotonic(), request_key)
+        self.assertEqual(jobs.inflight, set())
+        self.assertEqual(jobs.pending, {})
+
+
 class YouTubeDelivery(unittest.IsolatedAsyncioTestCase):
     async def test_stalled_status_and_first_analysis_do_not_block_two_mp3_uploads(self):
         first_upload = asyncio.Event()
