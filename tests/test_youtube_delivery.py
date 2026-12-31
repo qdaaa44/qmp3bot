@@ -34,11 +34,22 @@ class StatusDesignTests(unittest.TestCase):
         for percent in range(0, 101, 10):
             with self.subTest(percent=percent):
                 filled = percent // 10
-                expected = "▰" * filled + "🚶🏻‍♂️‍➡️" + "▱" * (10 - filled)
+                walker = "🕴🏿" if percent == 100 else "🚶🏻‍♂️‍➡️"
+                expected = "▰" * filled + walker + "▱" * (10 - filled)
                 rendered = bot.format_progress_section("MP3", percent, "test", percent == 100)
                 self.assertIn(expected + f"  <b>{percent}%</b>", rendered)
-                self.assertEqual(rendered.count("🚶🏻‍♂️‍➡️"), 1)
+                self.assertEqual(rendered.count(walker), 1)
+                self.assertNotIn("🚶🏻‍♂️‍➡️" if percent == 100 else "🕴🏿", rendered)
 
+
+    def test_finish_pose_only_when_complete(self):
+        for progress in (bot.Mp3Progress(), bot.AnalysisProgress()):
+            progress.advance(99, "test")
+            self.assertIn("🚶🏻‍♂️‍➡️", progress.render("320")[0])
+            self.assertNotIn("🕴🏿", progress.render("320")[0])
+            progress.finish(True)
+            self.assertIn("🕴🏿", progress.render("320")[0])
+            self.assertNotIn("🚶🏻‍♂️‍➡️", progress.render("320")[0])
 
     def test_design_keeps_standard_bar_and_escapes_text(self):
         mp3 = bot.Mp3Progress()

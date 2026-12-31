@@ -683,7 +683,8 @@ async def deliver_youtube_analysis(message, result_text):
 
 def format_progress_section(title: str, percent: int, stage: str, terminal: bool):
     filled = percent // 10
-    bar = "▰" * filled + "🚶🏻‍♂️‍➡️" + "▱" * (10 - filled)
+    walker = "🕴🏿" if percent == 100 and terminal else "🚶🏻‍♂️‍➡️"
+    bar = "▰" * filled + walker + "▱" * (10 - filled)
     safe_stage = escape(stage)
     if not terminal:
         safe_stage = f"<i>{safe_stage}</i>"
